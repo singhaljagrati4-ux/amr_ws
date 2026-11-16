@@ -1,0 +1,35 @@
+{
+    "ROS2.distro": "jazzy",
+    "python.autoComplete.extraPaths": [
+        "/home/gyrotronics/amr_ws/install/fast_lio/lib/python3.12/site-packages",
+        "/home/gyrotronics/amr_ws/install/amr_navigation/lib/python3.12/site-packages",
+        "/home/gyrotronics/amr_ws/install/amr_localization/lib/python3.12/site-packages",
+        "/home/gyrotronics/amr_ws/install/amr_hardware/lib/python3.12/site-packages",
+        "/home/gyrotronics/amr_ws/install/amr_bringup/lib/python3.12/site-packages",
+        "/home/gyrotronics/ws_livox/install/livox_ros_driver2/lib/python3.12/site-packages",
+        "/home/gyrotronics/amr_simulation_ws/build/amr_control",
+        "/home/gyrotronics/amr_simulation_ws/install/amr_control/lib/python3.12/site-packages",
+        "/opt/ros/jazzy/opt/gz_sim_vendor/lib/python",
+        "/opt/ros/jazzy/opt/sdformat_vendor/lib/python",
+        "/opt/ros/jazzy/opt/gz_transport_vendor/lib/python",
+        "/opt/ros/jazzy/opt/gz_msgs_vendor/lib/python",
+        "/opt/ros/jazzy/opt/gz_math_vendor/lib/python",
+        "/opt/ros/jazzy/lib/python3.12/site-packages"
+    ],
+    "python.analysis.extraPaths": [
+        "/home/gyrotronics/amr_ws/install/fast_lio/lib/python3.12/site-packages",
+        "/home/gyrotronics/amr_ws/install/amr_navigation/lib/python3.12/site-packages",
+        "/home/gyrotronics/amr_ws/install/amr_localization/lib/python3.12/site-packages",
+        "/home/gyrotronics/amr_ws/install/amr_hardware/lib/python3.12/site-packages",
+        "/home/gyrotronics/amr_ws/install/amr_bringup/lib/python3.12/site-packages",
+        "/home/gyrotronics/ws_livox/install/livox_ros_driver2/lib/python3.12/site-packages",
+        "/home/gyrotronics/amr_simulation_ws/build/amr_control",
+        "/home/gyrotronics/amr_simulation_ws/install/amr_control/lib/python3.12/site-packages",
+        "/opt/ros/jazzy/opt/gz_sim_vendor/lib/python",
+        "/opt/ros/jazzy/opt/sdformat_vendor/lib/python",
+        "/opt/ros/jazzy/opt/gz_transport_vendor/lib/python",
+        "/opt/ros/jazzy/opt/gz_msgs_vendor/lib/python",
+        "/opt/ros/jazzy/opt/gz_math_vendor/lib/python",
+        "/opt/ros/jazzy/lib/python3.12/site-packages"
+    ]
+}

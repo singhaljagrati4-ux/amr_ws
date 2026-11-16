@@ -1,0 +1,25 @@
+{
+  "configurations": [
+    {
+      "browse": {
+        "databaseFilename": "${workspaceFolder}/.vscode/browse.vc.db",
+        "limitSymbolsToIncludedHeaders": false
+      },
+      "includePath": [
+        "/home/gyrotronics/amr_ws/install/fast_lio/include/**",
+        "/home/gyrotronics/ws_livox/install/livox_ros_driver2/include/**",
+        "/opt/ros/jazzy/include/**",
+        "/home/gyrotronics/amr_ws/src/FAST_LIO_ROS2/include/**",
+        "/home/gyrotronics/amr_ws/src/amr_description/include/**",
+        "/home/gyrotronics/amr_ws/src/witmotion_ros2/include/**",
+        "/usr/include/**"
+      ],
+      "name": "ros2",
+      "intelliSenseMode": "gcc-arm64",
+      "compilerPath": "/usr/bin/gcc",
+      "cStandard": "gnu11",
+      "cppStandard": "c++17"
+    }
+  ],
+  "version": 4
+}

@@ -1,0 +1,6 @@
+[submodule "src/FAST_LIO_ROS2"]
+	path = src/FAST_LIO_ROS2
+	url = https://github.com/Ericsii/FAST_LIO_ROS2.git
+[submodule "src/witmotion_ros2"]
+	path = src/witmotion_ros2
+	url = https://github.com/ioio2995/witmotion_ros2.git

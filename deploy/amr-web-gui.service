@@ -1,0 +1,14 @@
+[Unit]
+Description=AMR Web GUI (Flask)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=gyrotronics
+ExecStart=/home/gyrotronics/amr_ws/start_web_gui.sh
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>AMR Control Station - Flask Web GUI</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <!-- Top Navigation Header -->
+  <header class="app-header">
+    <div class="header-left">
+      <div class="logo-group">
+        <span class="logo-icon">🤖</span>
+        <div class="logo-text">
+          <span class="logo-title">AMR MISSION CONTROL</span>
+          <span class="logo-sub">ROS 2 Jazzy &bull; Python Flask</span>
+        </div>
+      </div>
+      <div class="connection-status" id="connectionStatus">
+        <span class="status-dot online"></span>
+        <span class="status-label">ONLINE</span>
+      </div>
+    </div>
+
+    <div class="header-center">
+      <div class="url-pill" title="Click to copy IP URL" id="urlPill">
+        <span class="url-badge">URL</span>
+        <span class="url-text" id="activeUrlDisplay">http://{{ primary_ip }}:{{ port }}</span>
+        <span class="copy-icon">📋</span>
+      </div>
+    </div>
+
+    <div class="header-right">
+      <button class="btn btn-estop" id="estopBtn" title="Instantly Stop All Motors">
+        <span class="estop-icon">🛑</span> EMERGENCY STOP
+      </button>
+    </div>
+  </header>
+
+  <!-- Navigation Tabs -->
+  <nav class="nav-tabs">
+    <button class="tab-btn active" data-tab="tab-dashboard">🎛 Dashboard &amp; Drive</button>
+    <button class="tab-btn" data-tab="tab-map">🗺 Live Map &amp; Navigation</button>
+    <button class="tab-btn" data-tab="tab-maps-manager">📁 Maps Manager</button>
+    <button class="tab-btn" data-tab="tab-logs">📜 Process Logs</button>
+    <button class="tab-btn" data-tab="tab-network">🌐 Network &amp; Static IP</button>
+    <button class="tab-btn" data-tab="tab-ota">🔄 Software Update</button>
+  </nav>
+
+  <!-- Main Content Area -->
+  <main class="main-container">
+
+    <!-- TAB 1: DASHBOARD & DRIVE -->
+    <section class="tab-content active" id="tab-dashboard">
+      <div class="dashboard-grid">
+
+        <!-- Column 1: Live Video Feed & Camera Overlay -->
+        <div class="card card-video">
+          <div class="card-header">
+            <span class="card-title">📹 Live Camera Feed</span>
+            <div class="card-actions">
+              <span class="badge" id="cameraBadge">Waiting</span>
+              <button class="btn-icon" id="fullscreenVideoBtn" title="Fullscreen">⛶</button>
+            </div>
+          </div>
+          <div class="video-container" id="videoContainer">
+            <img id="cameraStream" src="{{ url_for('video_feed') }}" alt="RealSense Stream" loading="lazy">
+            <div class="video-overlay">
+              <div class="crosshair"></div>
+              <div class="video-stats">
+                <span id="videoRes">640x360</span> &bull; 
+                <span id="videoTopic">{{ config.camera_topic }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Column 2: System & Hardware Process Controls -->
+        <div class="card card-controls">
+          <div class="card-header">
+            <span class="card-title">🚀 Process &amp; Hardware Manager</span>
+            <span class="card-subtitle">One-click launch stack</span>
+          </div>
+
+          <div class="process-list">
+            <!-- 1. Robot Base Hardware -->
+            <div class="process-item" id="proc-robot_base">
+              <div class="proc-info">
+                <div class="proc-name-row">
+                  <span class="proc-title">Robot Base</span>
+                  <span class="badge badge-stopped" id="status-robot_base">STOPPED</span>
+                </div>
+                <div class="proc-desc">Motors, Witmotion IMU, Livox LiDAR, RealSense</div>
+                <div class="proc-options">
+                  <label><input type="checkbox" id="opt-camera" checked> Camera</label>
+                  <label><input type="checkbox" id="opt-livox" checked> LiDAR</label>
+                  <label><input type="checkbox" id="opt-imu" checked> IMU</label>
+                  <label><input type="checkbox" id="opt-gps"> GPS (Outdoor)</label>
+                </div>
+              </div>
+              <div class="proc-actions">
+                <button class="btn btn-primary" id="btn-start-robot_base">Start Base</button>
+                <button class="btn btn-danger hidden" id="btn-stop-robot_base">Stop</button>
+              </div>
+            </div>
+
+            <!-- 2. SLAM Mapping -->
+            <div class="process-item" id="proc-mapping">
+              <div class="proc-info">
+                <div class="proc-name-row">
+                  <span class="proc-title">SLAM 2D Mapping</span>
+                  <span class="badge badge-stopped" id="status-mapping">STOPPED</span>
+                </div>
+                <div class="proc-desc">Slam Toolbox 2D cartography &amp; laser mapping</div>
+              </div>
+              <div class="proc-actions">
+                <button class="btn btn-primary" id="btn-start-mapping">Start SLAM</button>
+                <button class="btn btn-danger hidden" id="btn-stop-mapping">Stop</button>
+              </div>
+            </div>
+
+            <!-- 3. Autonomous Navigation -->
+            <div class="process-item" id="proc-navigation">
+              <div class="proc-info">
+                <div class="proc-name-row">
+                  <span class="proc-title">Nav2 Autonomous Navigation</span>
+                  <span class="badge badge-stopped" id="status-navigation">STOPPED</span>
+                </div>
+                <div class="proc-desc">Path planning, costmaps, AMCL localization</div>
+                <div class="proc-options">
+                  <label for="navMapSelect">Select Map:</label>
+                  <select id="navMapSelect" class="form-select"></select>
+                </div>
+              </div>
+              <div class="proc-actions">
+                <button class="btn btn-primary" id="btn-start-navigation">Start Nav2</button>
+                <button class="btn btn-danger hidden" id="btn-stop-navigation">Stop</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Column 3: Live Teleoperation & Joystick -->
+        <div class="card card-teleop">
+          <div class="card-header">
+            <span class="card-title">🎮 Teleoperation &amp; Manual Drive</span>
+            <span class="badge badge-info">WASD Active</span>
+          </div>
+
+          <div class="teleop-container">
+            <!-- Virtual Touchpad / Joystick Area -->
+            <div class="joystick-wrapper">
+              <div class="joystick-base" id="joystickBase">
+                <div class="joystick-stick" id="joystickStick"></div>
+              </div>
+              <div class="joystick-hint">Drag stick or touch to steer</div>
+            </div>
+
+            <!-- Directional D-Pad -->
+            <div class="dpad-wrapper">
+              <div class="dpad-grid">
+                <div></div>
+                <button class="btn-dpad" id="btnForward" title="Forward (W)">▲</button>
+                <div></div>
+
+                <button class="btn-dpad" id="btnTurnLeft" title="Turn Left (A)">◄</button>
+                <button class="btn-dpad btn-dpad-stop" id="btnStop" title="Stop (Space)">■</button>
+                <button class="btn-dpad" id="btnTurnRight" title="Turn Right (D)">►</button>
+
+                <button class="btn-dpad" id="btnRotateLeft" title="Spin Left (Q)">↺</button>
+                <button class="btn-dpad" id="btnBackward" title="Reverse (S)">▼</button>
+                <button class="btn-dpad" id="btnRotateRight" title="Spin Right (E)">↻</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Speed Controls -->
+          <div class="speed-controls">
+            <div class="slider-group">
+              <div class="slider-header">
+                <span>Linear Speed Limit:</span>
+                <span class="slider-val" id="linearValDisplay">0.50 m/s</span>
+              </div>
+              <input type="range" id="linearSlider" min="0.1" max="1.0" step="0.05" value="0.5">
+            </div>
+
+            <div class="slider-group">
+              <div class="slider-header">
+                <span>Angular Speed Limit:</span>
+                <span class="slider-val" id="angularValDisplay">1.00 rad/s</span>
+              </div>
+              <input type="range" id="angularSlider" min="0.2" max="2.0" step="0.1" value="1.0">
+            </div>
+          </div>
+        </div>
+
+        <!-- Column 4: Telemetry & Robot State -->
+        <div class="card card-telemetry">
+          <div class="card-header">
+            <span class="card-title">📊 Live Telemetry &amp; Sensors</span>
+            <span class="badge" id="odomBadge">No Odom</span>
+          </div>
+
+          <div class="telemetry-grid">
+            <div class="telem-item">
+              <span class="telem-label">Position X</span>
+              <span class="telem-value" id="telemX">0.00 <small>m</small></span>
+            </div>
+            <div class="telem-item">
+              <span class="telem-label">Position Y</span>
+              <span class="telem-value" id="telemY">0.00 <small>m</small></span>
+            </div>
+            <div class="telem-item">
+              <span class="telem-label">Heading (Yaw)</span>
+              <span class="telem-value" id="telemYaw">0.0&deg;</span>
+            </div>
+            <div class="telem-item">
+              <span class="telem-label">Linear Vel</span>
+              <span class="telem-value" id="telemLinVel">0.00 <small>m/s</small></span>
+            </div>
+            <div class="telem-item">
+              <span class="telem-label">Angular Vel</span>
+              <span class="telem-value" id="telemAngVel">0.00 <small>rad/s</small></span>
+            </div>
+            <div class="telem-item">
+              <span class="telem-label">GPS Latitude</span>
+              <span class="telem-value" id="telemLat">--</span>
+            </div>
+            <div class="telem-item">
+              <span class="telem-label">GPS Longitude</span>
+              <span class="telem-value" id="telemLon">--</span>
+            </div>
+            <div class="telem-item">
+              <span class="telem-label">GPS Fix Status</span>
+              <span class="telem-value" id="telemGpsFix">No Signal</span>
+            </div>
+            <div class="telem-item" style="grid-column: span 2;">
+              <span class="telem-label">Teensy Hardware Interlock</span>
+              <span class="telem-value" id="telemHwSafety"><span class="badge badge-running">NORMAL (Drivers ON)</span></span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- TAB 2: LIVE MAP & NAVIGATION -->
+    <section class="tab-content" id="tab-map">
+      <div class="map-layout">
+        <div class="map-toolbar">
+          <div class="toolbar-group">
+            <button class="btn btn-tool active" id="toolPan">🖐 Pan &amp; Zoom</button>
+            <button class="btn btn-tool" id="toolGoal">🎯 2D Nav Goal</button>
+            <button class="btn btn-tool" id="toolInitialPose">📍 2D Initial Pose</button>
+            <button class="btn btn-tool" id="toolWaypoint">📌 Add Waypoint</button>
+          </div>
+          <div class="toolbar-group">
+            <button class="btn btn-secondary" id="btnResetView">Center Robot</button>
+            <button class="btn btn-secondary" id="btnSaveQuickMap">💾 Save Map</button>
+          </div>
+          <div class="map-status-info">
+            <span id="mapResolutionDisplay">Res: 0.05m</span> &bull; 
+            <span id="mapSizeDisplay">0 x 0</span> &bull;
+            <span id="mapModeDisplay">Mode: Pan</span>
+          </div>
+        </div>
+
+        <div class="map-and-queue-layout">
+          <!-- Left: Canvas -->
+          <div class="canvas-viewport" id="canvasViewport">
+            <canvas id="mapCanvas"></canvas>
+            <div class="canvas-overlay-instruction" id="mapInstruction">
+              Click &amp; drag map to navigate. Select '2D Nav Goal' to send robot to waypoint.
+            </div>
+          </div>
+
+          <!-- Right: Waypoint Queue Panel -->
+          <div class="waypoint-panel" id="waypointPanel">
+            <div class="waypoint-panel-header">
+              <span>📋 Waypoint Queue</span>
+              <span class="badge" id="wpMissionBadge">IDLE</span>
+            </div>
+
+            <div class="waypoint-panel-body">
+              <!-- Mission progress -->
+              <div class="wp-progress-row" id="wpProgressRow" style="display:none;">
+                <span id="wpProgressLabel">Goal 0 / 0</span>
+                <div class="wp-progress-bar-bg">
+                  <div class="wp-progress-bar-fill" id="wpProgressFill" style="width:0%"></div>
+                </div>
+              </div>
+
+              <!-- Queue list -->
+              <ul class="wp-list" id="wpList">
+                <li class="wp-list-empty" id="wpEmptyMsg">No waypoints added yet.<br>
+                  Select <strong>📌 Add Waypoint</strong> then click on the map.</li>
+              </ul>
+            </div>
+
+            <div class="waypoint-panel-footer">
+              <button class="btn btn-primary btn-sm" id="btnStartMission" disabled>▶ Start Mission</button>
+              <button class="btn btn-danger btn-sm hidden" id="btnCancelMission">✕ Cancel</button>
+              <button class="btn btn-secondary btn-sm" id="btnClearWaypoints">🗑 Clear All</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: MAPS MANAGER -->
+    <section class="tab-content" id="tab-maps-manager">
+      <div class="maps-manager-container">
+        <div class="card save-map-card">
+          <div class="card-header">
+            <span class="card-title">💾 Save Current SLAM Map</span>
+          </div>
+          <div class="save-map-form">
+            <input type="text" id="newMapNameInput" placeholder="Enter map name (e.g. office_floor_1)" class="form-input">
+            <button class="btn btn-primary" id="btnSaveMapSubmit">Save Map to Disk</button>
+          </div>
+          <div class="save-status-msg" id="saveMapFeedback"></div>
+        </div>
+
+        <div class="card maps-list-card">
+          <div class="card-header">
+            <span class="card-title">🗺 Saved Map Library</span>
+            <button class="btn btn-secondary" id="btnRefreshMaps">🔄 Refresh</button>
+          </div>
+          <div class="maps-table-wrapper">
+            <table class="maps-table">
+              <thead>
+                <tr>
+                  <th>Map Name</th>
+                  <th>Files</th>
+                  <th>Last Modified</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="mapsTableBody">
+                <tr><td colspan="4">Loading maps...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: PROCESS LOGS -->
+    <section class="tab-content" id="tab-logs">
+      <div class="logs-container">
+        <div class="logs-toolbar">
+          <div class="log-process-tabs" id="logTabs">
+            <button class="log-tab-btn active" data-log="system">System / All</button>
+            <button class="log-tab-btn" data-log="robot_base">Robot Base</button>
+            <button class="log-tab-btn" data-log="mapping">SLAM Mapping</button>
+            <button class="log-tab-btn" data-log="navigation">Nav2</button>
+            <button class="log-tab-btn" data-log="map_saver">Map Saver</button>
+          </div>
+          <div class="logs-actions">
+            <label><input type="checkbox" id="autoScrollLogs" checked> Auto-Scroll</label>
+            <button class="btn btn-secondary" id="btnClearLogs">Clear Screen</button>
+          </div>
+        </div>
+
+        <div class="terminal-window" id="terminalWindow">
+          <div class="terminal-output" id="terminalOutput">
+            [System initialized. Ready.]
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: NETWORK & STATIC IP -->
+    <section class="tab-content" id="tab-network">
+      <div class="network-container">
+        
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">🌐 Detected Network Interfaces &amp; URL</span>
+          </div>
+          <div class="network-details" id="networkDetails">
+            <p>Loading network status...</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">⚙️ How to Configure Static IP on your Robot</span>
+          </div>
+          <div class="guide-content">
+            <p>You can connect to this Web GUI using any browser by typing the URL:</p>
+            <pre class="code-box">http://&lt;ROBOT_STATIC_IP&gt;:{{ port }}</pre>
+
+            <h4>Method 1: Using the provided one-command script</h4>
+            <p>We created a dedicated static IP configuration script in <code>amr_ws/scripts/set_static_ip.sh</code>:</p>
+            <pre class="code-box">cd ~/amr_ws
+sudo bash scripts/set_static_ip.sh</pre>
+            <p>Follow the interactive prompts to set your desired static IP, gateway, and DNS.</p>
+
+            <h4>Method 2: Using NetworkManager CLI (nmcli)</h4>
+            <p>To configure your active Wi-Fi or Ethernet connection to a static IP manually:</p>
+            <pre class="code-box"># 1. Identify your connection name:
+nmcli connection show
+
+# 2. Assign static IP, gateway, and DNS (Example: IP 192.168.31.200):
+sudo nmcli connection modify "&lt;CONNECTION_NAME&gt;" \
+    ipv4.addresses 192.168.31.200/24 \
+    ipv4.gateway 192.168.31.1 \
+    ipv4.dns "8.8.8.8,1.1.1.1" \
+    ipv4.method manual
+
+# 3. Apply changes:
+sudo nmcli connection up "&lt;CONNECTION_NAME&gt;"</pre>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- TAB 6: OTA SOFTWARE UPDATE -->
+    <section class="tab-content" id="tab-ota">
+      <div class="network-container">
+        
+        <!-- Current Version & Update Status Card -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">🔄 Over-The-Air Software Update</span>
+            <span class="badge" id="otaStatusBadge">UNKNOWN</span>
+          </div>
+          <div class="telemetry-grid" style="padding: 16px;">
+            <div class="telem-item">
+              <span class="telem-label">Current Version</span>
+              <span class="telem-value" id="otaCurrentVersion">--</span>
+            </div>
+            <div class="telem-item">
+              <span class="telem-label">Commits Behind</span>
+              <span class="telem-value" id="otaCommitsBehind">--</span>
+            </div>
+            <div class="telem-item">
+              <span class="telem-label">Last Checked</span>
+              <span class="telem-value" id="otaLastChecked">Never</span>
+            </div>
+            <div class="telem-item">
+              <span class="telem-label">Update Status</span>
+              <span class="telem-value" id="otaUpdateStatus">Idle</span>
+            </div>
+          </div>
+          <div style="padding: 0 16px 16px;">
+            <button class="btn btn-secondary" id="btnOtaCheck" style="margin-right: 8px;">🔍 Check for Updates</button>
+            <button class="btn btn-primary" id="btnOtaApply" disabled>⬇️ Download &amp; Install Update</button>
+          </div>
+        </div>
+
+        <!-- Changelog Card -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">📋 Available Changes (Changelog)</span>
+          </div>
+          <div id="otaChangelog" style="padding: 16px; color: var(--text-secondary); font-size: 13px;">
+            Click "Check for Updates" to see available changes.
+          </div>
+        </div>
+
+        <!-- OTA Log Output Card -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">📜 Update Log Output</span>
+            <span class="badge" id="otaLogBadge">IDLE</span>
+          </div>
+          <div class="terminal-window" style="height: 300px;">
+            <div class="terminal-output" id="otaTerminalOutput">[Ready for OTA update]</div>
+          </div>
+        </div>
+
+        <!-- Setup Instructions Card -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">⚙️ First-Time OTA Setup Instructions</span>
+          </div>
+          <div class="guide-content">
+            <p>To enable OTA updates, you need to set up a GitHub repository for your AMR workspace:</p>
+            <h4>Step 1: Create a GitHub Repository</h4>
+            <p>Go to <a href="https://github.com/new" target="_blank" style="color: var(--accent-cyan);">github.com/new</a> and create a new private repository (e.g. <code>amr_ws</code>).</p>
+            <h4>Step 2: Initialize Git in the Workspace</h4>
+            <pre class="code-box">cd ~/amr_ws
+git init
+git add -A
+git commit -m "Initial commit: AMR workspace"</pre>
+            <h4>Step 3: Connect to GitHub</h4>
+            <pre class="code-box"># Add your GitHub remote:
+git remote add origin https://github.com/YOUR_USERNAME/amr_ws.git
+git branch -M main
+git push -u origin main</pre>
+            <h4>Step 4: (Recommended) Set up SSH Key for Passwordless OTA</h4>
+            <pre class="code-box"># Generate SSH key on the robot:
+ssh-keygen -t ed25519 -C "amr-robot"
+cat ~/.ssh/id_ed25519.pub
+# Copy the output and add it to GitHub → Settings → SSH Keys
+
+# Then switch remote to SSH:
+git remote set-url origin git@github.com:YOUR_USERNAME/amr_ws.git</pre>
+            <p>After setup, push changes from your development PC and click <strong>"Check for Updates"</strong> above to pull them to the robot!</p>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Notification Toast -->
+  <div class="toast" id="toast"></div>
+
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>

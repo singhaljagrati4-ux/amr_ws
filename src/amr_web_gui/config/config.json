@@ -1,0 +1,18 @@
+{
+  "host": "0.0.0.0",
+  "port": 5000,
+  "static_ip": "192.168.31.192",
+  "workspace_path": "/home/gyrotronics/amr_ws",
+  "livox_workspace_path": "/home/gyrotronics/ws_livox",
+  "maps_dir": "/home/gyrotronics/amr_ws/maps",
+  "camera_topic": "/camera/camera/color/image_raw",
+  "cmd_vel_topic": "/cmd_vel",
+  "odom_topic": "/odom",
+  "map_topic": "/map",
+  "gps_topic": "/fix",
+  "amcl_pose_topic": "/amcl_pose",
+  "plan_topic": "/plan",
+  "max_linear_speed": 1.0,
+  "max_angular_speed": 2.0,
+  "cmd_vel_timeout_sec": 0.5
+}
