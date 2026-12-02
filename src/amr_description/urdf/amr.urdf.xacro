@@ -1,29 +1,35 @@
 <?xml version="1.0"?>
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="amr_robot">
 
-  <!-- Robot Constants -->
+  <!-- Robot Constants (from CAD Mechanical Drawing) -->
   <xacro:property name="body_length" value="0.35"/>        <!-- 350 mm (35 cm) -->
-  <xacro:property name="body_width" value="0.30"/>         <!-- 300 mm (30 cm) -->
-  <xacro:property name="body_height" value="0.22"/>        <!-- 220 mm (22 cm) -->
+  <xacro:property name="body_width" value="0.22"/>         <!-- 220 mm (22 cm) matching CAD drawing -->
+  <xacro:property name="body_height" value="0.22"/>        <!-- 220 mm chassis height -->
   <xacro:property name="ground_clearance" value="0.04"/>   <!-- 40 mm -->
   <xacro:property name="wheel_radius" value="0.075"/>      <!-- 150 mm diameter -> 75 mm radius -->
   <xacro:property name="wheel_width" value="0.04"/>        <!-- 40 mm wheel thickness -->
+  <xacro:property name="track_width" value="0.30"/>        <!-- 300 mm (30 cm) track width matching hardware -->
+  <xacro:property name="lidar_from_front" value="0.070"/>  <!-- 70 mm from front edge to LiDAR center -->
+  <xacro:property name="lidar_x_offset" value="${(body_length / 2.0) - lidar_from_front}"/> <!-- +0.105 m forward from center -->
   
   <!-- Derived positions -->
-  <xacro:property name="z_offset" value="${ground_clearance + wheel_radius}"/>
   <xacro:property name="x_offset" value="0.10"/>           <!-- Wheels placed 100mm forward/backward from center -->
-  <xacro:property name="y_offset" value="${(body_width / 2.0) + (wheel_width / 2.0)}"/>
+  <xacro:property name="y_offset" value="${track_width / 2.0}"/> <!-- 0.15 m from center to wheel centerline -->
+  <xacro:property name="wheel_z_offset" value="${wheel_radius - ground_clearance}"/> <!-- 0.035 m above base_link to align wheel bottom with ground (z=0) -->
 
-  <!-- Base Footprint -->
+  <!-- Base Footprint (Ground plane z=0) -->
   <link name="base_footprint"/>
 
+  <!-- Base Link sits at ground clearance height (z=0.04) above base_footprint -->
   <joint name="base_joint" type="fixed">
     <parent link="base_footprint"/>
     <child link="base_link"/>
-    <origin xyz="0 0 ${z_offset}" rpy="0 0 0"/>
+    <origin xyz="0 0 ${ground_clearance}" rpy="0 0 0"/>
   </joint>
 
-  <!-- Base Link (Main Chassis) -->
+  <!-- Base Link (Main Chassis)
+       The chassis box is physically longer along Y in CAD, so we swap body_length/body_width
+       in the visual/collision to make it appear correctly oriented (longer side = robot forward/X).  -->
   <link name="base_link">
     <visual>
       <origin xyz="0 0 ${body_height / 2.0}" rpy="0 0 0"/>
@@ -31,7 +37,7 @@
         <box size="${body_length} ${body_width} ${body_height}"/>
       </geometry>
       <material name="chassis_mat">
-        <color rgba="0.2 0.2 0.2 1.0"/>
+        <color rgba="0.15 0.50 0.80 0.90"/> <!-- Clear industrial blue, visible against RViz dark background -->
       </material>
     </visual>
     <collision>
@@ -65,7 +71,7 @@
     <joint name="${prefix}_wheel_joint" type="continuous">
       <parent link="base_link"/>
       <child link="${prefix}_wheel_link"/>
-      <origin xyz="${x_pos} ${y_pos} 0" rpy="0 0 0"/>
+      <origin xyz="${x_pos} ${y_pos} ${wheel_z_offset}" rpy="0 0 0"/>
       <axis xyz="0 1 0"/>
     </joint>
   </xacro:macro>
@@ -76,11 +82,11 @@
   <xacro:wheel prefix="rear_left" x_pos="-${x_offset}" y_pos="${y_offset}" />
   <xacro:wheel prefix="rear_right" x_pos="-${x_offset}" y_pos="-${y_offset}" />
 
-  <!-- Livox Mid-360 LiDAR (Mounted on top center, rotated 180 deg CW: cable pointing to robot left side -> yaw -90 deg) -->
+  <!-- Livox Mid-360 LiDAR (Mounted 70 mm from front edge -> x = +0.105 m, yaw -90 deg) -->
   <link name="livox_frame">
     <visual>
       <geometry>
-        <cylinder radius="0.035" length="0.05"/>
+        <cylinder radius="0.030" length="0.05"/>
       </geometry>
       <material name="livox_mat">
         <color rgba="0.0 0.8 0.8 1.0"/>
@@ -88,10 +94,11 @@
     </visual>
   </link>
 
+  <!-- Livox Mid-360 LiDAR (Mounted 70 mm from front edge -> x = +0.105 m, yaw -90 deg to compensate base_link 90 deg rotation) -->
   <joint name="livox_joint" type="fixed">
     <parent link="base_link"/>
     <child link="livox_frame"/>
-    <origin xyz="0 0 ${body_height + 0.025}" rpy="0 0 -1.570796"/>
+    <origin xyz="${lidar_x_offset} 0 ${body_height + 0.025}" rpy="0 0 -1.570796"/>
   </joint>
 
   <!-- Intel RealSense D455 Camera (Mounted on front) -->

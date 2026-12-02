@@ -30,19 +30,20 @@ if [ -f "$DIR/install/setup.bash" ]; then
     source "$DIR/install/setup.bash"
 fi
 
-# Detect Primary IP address – wait until interface is up
-while true; do
+# Detect Primary IP address – wait up to 15s for wireless interface
+ROBOT_IP=""
+for i in {1..15}; do
     ROBOT_IP=$(ip -4 addr show wlP1p1s0 2>/dev/null | grep -oP '(?<=inet\s)\d+(\.\d+){3}' | head -n1)
-    # fallback to the first address returned by hostname -I
-    if [ -z "$ROBOT_IP" ]; then
-        ROBOT_IP=$(hostname -I | awk '{print $1}')
-    fi
     if [ -n "$ROBOT_IP" ]; then
         break
     fi
-    echo "Waiting for network interface wlP1p1s0 to obtain an IP..."
-    sleep 2
+    echo "Waiting for Wi-Fi interface wlP1p1s0 to obtain an IP (${i}/15)..."
+    sleep 1
 done
+
+if [ -z "$ROBOT_IP" ]; then
+    ROBOT_IP=$(hostname -I | awk '{print $1}')
+fi
 PORT=5000
 
 echo ""
@@ -53,6 +54,11 @@ echo ""
 echo "Press Ctrl+C to terminate the Web GUI."
 echo "----------------------------------------------------------"
 
-# Launch Flask Server directly with PYTHONPATH set to package
+# Launch Flask Server in continuous loop so restarts recover immediately
 export PYTHONPATH="$DIR/src/amr_web_gui:$PYTHONPATH"
-python3 "$DIR/src/amr_web_gui/amr_web_gui/server.py" --host 0.0.0.0 --port "$PORT"
+while true; do
+    echo "Starting AMR Web GUI Server..."
+    python3 "$DIR/src/amr_web_gui/amr_web_gui/server.py" --host 0.0.0.0 --port "$PORT" || true
+    echo "Server stopped. Restarting in 2s..."
+    sleep 2
+done

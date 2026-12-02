@@ -40,10 +40,11 @@ def generate_launch_description():
             'angle_max': 3.14159,
             'angle_increment': 0.0087, # ~0.5 deg
             'scan_time': 0.1,          # 10 Hz
-            'range_min': 0.35,
+            'range_min': 0.28,         # Outside 0.262 m footprint corner radius so chassis/antennas are never hit
             'range_max': 20.0,
             'use_inf': False,
-            'inf_epsilon': 1.0
+            'inf_epsilon': 1.0,
+            'qos_overrides./scan.publisher.reliability': 'reliable'
         }]
     )
 

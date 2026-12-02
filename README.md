@@ -1,15 +1,15 @@
 # Autonomous Mobile Robot (AMR) Navigation & Mapping System
 
-A complete ROS 2 Jazzy workspace for an Autonomous Mobile Robot (AMR) featuring **Livox Mid-360 LiDAR**, **Intel RealSense D435/D455 Camera**, **Arduino 4-Wheel Skid-Steer Controller**, and **Nav2 Autonomous Navigation Stack**.
+A production-ready ROS 2 Jazzy workspace for an Autonomous Mobile Robot (AMR) featuring **Livox Mid-360 LiDAR**, **Intel RealSense D435/D455 Camera**, **Arduino/Teensy 4-Wheel Skid-Steer Controller**, **Witmotion 9-Axis IMU**, **NMEA GPS Receiver**, and **Nav2 Autonomous Navigation Stack** with a real-time **Web GUI Control Dashboard**.
 
 ---
 
 ## 🚀 Quick Start Guide
 
-### Step 0: Environment & Port Permissions (One-Time / On Boot)
-Ensure your shell is sourced and serial ports have read/write access:
+### Step 0: Environment & Port Permissions (Run in Every Terminal)
+Ensure serial devices have proper permissions and ROS 2 workspaces are sourced:
 ```bash
-sudo chmod 666 /dev/ttyACM* /dev/ttyUSB* /dev/arduino 2>/dev/null || true
+sudo chmod 666 /dev/ttyACM* /dev/ttyUSB* /dev/arduino /dev/imu /dev/gps 2>/dev/null || true
 cd ~/amr_ws
 source /opt/ros/jazzy/setup.bash
 source install/setup.bash
@@ -18,206 +18,193 @@ source ~/ws_livox/install/setup.bash
 
 ---
 
-### Step 1: Start Robot Base (Terminal 1)
-Starts all robot hardware, sensors, and TF coordinate transforms in the background (no duplicate RViz window):
+### Step 1: Start Robot Base (Hardware & Sensors)
+Starts the motor controller, Witmotion IMU, Livox Mid-360 LiDAR, RealSense camera, and URDF coordinate transforms (`robot_state_publisher`):
 
 ```bash
+# Standard 2D base bringup (Indoors, EKF odometry enabled, RViz off)
 ros2 launch amr_bringup robot_base.launch.py
+
+# Standalone sensor preview with RViz
+ros2 launch amr_bringup robot_base.launch.py rviz:=true
+
+# Outdoor mode with GPS receiver enabled
+ros2 launch amr_bringup robot_base.launch.py use_gps:=true
 ```
 
-> **What Starts Automatically by Default:**
-> * ✅ **Dual EKF Sensor Fusion (robot_localization)**: Enabled by default (`use_localization:=true`). Fuses wheel linear speed + center IMU yaw/angular rate for clean, skid-resistant TF `odom` ➔ `base_footprint`.
-> * ✅ **Motor Hardware & Wheel Odometry**: Connects to `/dev/arduino` (115200 baud) and feeds velocity to EKF.
-> * ✅ **Witmotion 9-Axis IMU**: Connects to `/dev/imu` (9600 baud, center-mounted `imu_link`) and publishes `/witmotion/imu` for skid-free heading & angular velocity.
-> * ❌ **NMEA GPS Receiver**: Disabled by default indoors (`use_gps:=false`). Can be enabled outdoors with `use_gps:=true` or via standalone launch.
-> * ✅ **Livox Mid-360 LiDAR**: Connects to LiDAR, publishes 3D point cloud and 2D `/scan`.
-> * ✅ **Intel RealSense Camera**: Streams RGB color `/camera/camera/color/image_raw`, Depth `/camera/camera/depth/image_rect_raw`, and 3D PointCloud `/camera/camera/depth/color/points`.
-> * ✅ **Robot State Publisher**: Broadcasts URDF TF transforms (`base_link`, `imu_link`, `gps_link`, `camera_link`, `livox_frame`, wheels).
-> * ℹ️ **RViz2**: Disabled by default (`rviz:=false`) so it doesn't open duplicate windows when navigation or mapping is launched. *(To view base sensors standalone without navigation, simply run `ros2 launch amr_bringup robot_base.launch.py rviz:=true`)*.
+> **Default Hardware Behaviors:**
+> * ✅ **Motor Hardware & Wheel Odometry**: Connects to `/dev/arduino` (115200 baud) and publishes `/odom` and `/actual_vel`.
+> * ✅ **Witmotion 9-Axis IMU**: Connects to `/dev/imu` (9600 baud, center-mounted `imu_link`) and publishes `/witmotion/imu` for yaw heading & angular velocity.
+> * ✅ **Livox Mid-360 LiDAR**: Publishes native timestamped packets (`/livox/lidar`) and filtered 2D laser scan (`/scan`).
+> * ✅ **Intel RealSense Camera**: Streams RGB color, Depth, and 3D Obstacle PointCloud.
+> * ✅ **Robot State Publisher**: Broadcasts URDF TF transforms (`base_footprint` ➔ `base_link` ➔ sensors & wheels).
+> * ✅ **LiDAR & Odometry Mode**: `xfer_format:=auto` (PointCloud2 for direct Nav2 `/scan` generation and active wheel odometry TF; automatically switches format when FAST-LIO is active).
 
 ---
 
-### Step 1.1: Outdoor GPS Usage (Optional)
-Since satellite GPS signals do not penetrate building ceilings/walls, GPS is only for outdoor use:
-* **Option A (Integrated with Robot Base outdoors):**
-  ```bash
-  ros2 launch amr_bringup robot_base.launch.py use_gps:=true
-  ```
-* **Option B (Dedicated Standalone GPS Launch):**
-  In a separate terminal:
-  ```bash
-  ros2 launch amr_localization gps.launch.py
-  ```
+### Step 2: 3D LiDAR SLAM Mapping (FAST-LIO2 Point Cloud)
+When mapping a new environment in full 3D:
 
----
-
-### Step 2: 2D SLAM Mapping (When Creating a New Map)
-In a second terminal:
 ```bash
-cd ~/amr_ws
-source /opt/ros/jazzy/setup.bash
-source install/setup.bash
+# Terminal 1: Robot Base (xfer_format:=1 for FAST-LIO LiDAR packets)
+ros2 launch amr_bringup robot_base.launch.py xfer_format:=1
+
+# Terminal 2: FAST-LIO2 3D Mapping & 3D RViz
 ros2 launch amr_bringup mapping.launch.py
-```
-*(Launches SLAM Toolbox and opens the mapping RViz window).*
 
-1. **Drive the Robot around with Teleop:**
-   ```bash
-   ros2 run amr_hardware teleop_keyboard
-   ```
-2. **Save the Map:**
-   ```bash
-   ros2 run nav2_map_server map_saver_cli -f ~/amr_ws/maps/my_map
-   ```
-   *(Saves `/home/gyrotronics/amr_ws/maps/my_map.yaml` and `my_map.pgm`).*
-3. Stop mapping with `Ctrl + C`.
+# Terminal 3: Keyboard Teleop (Drive robot around)
+ros2 run amr_hardware teleop_keyboard
+```
+*(Alternatively, you can click **Start Mapping** and drive via joystick directly in the Web GUI).*
+
+**Save Map (Single Command or Web GUI):**
+```bash
+# Save with custom name:
+bash ~/amr_ws/save_map.sh my_map
+```
+*(Or in the Web GUI under **Maps & Missions** ➔ type a map name ➔ click **Save to Disk** to save both automatically).*
+
+Outputs saved to `/home/gyrotronics/amr_ws/maps/`:
+- `my_map.pcd` (3D point cloud)
+- `my_map.ply` (3D mesh / viewer format)
+- `my_map.yaml` & `my_map.pgm` (2D Nav2 occupancy grid)
+- `my_map.pose.json` (robot home / dock coordinates)
+
+> **Note (Optional 2D SLAM):** To run legacy 2D SLAM Toolbox mapping instead, simply pass `mapping_mode:=2d`:
+> ```bash
+> ros2 launch amr_bringup mapping.launch.py mapping_mode:=2d
+> ros2 run nav2_map_server map_saver_cli -f ~/amr_ws/maps/my_map
+> ```
 
 ---
 
-### Step 3: Autonomous Navigation (When Navigating)
+### Step 3: Autonomous Navigation (Nav2)
+Run autonomous path planning, costmaps, localization, and 3D point cloud map visualization (`/Laser_map`) in RViz:
 
-#### Terminal 2: Launch Navigation Stack & RViz (No default map locked)
+#### Option A: Separate Map Terminal (Recommended)
+Run localization (`map_server`, `amcl`) and the 3D point cloud map server (`pcd_map_server`) in a dedicated terminal so you can swap or restart maps independently of Nav2:
+
 ```bash
-cd ~/amr_ws
-source /opt/ros/jazzy/setup.bash
-source install/setup.bash
+# Terminal 1: Robot Base (hardware, IMU, Livox LiDAR, /scan)
+ros2 launch amr_bringup robot_base.launch.py
+
+# Terminal 2: Map Server + AMCL + 3D PCD Map Server (pass map name, .yaml, or full path; auto-loads latest map if omitted)
+ros2 launch amr_bringup map.launch.py map:=map_3
+
+# Terminal 3: Nav2 Stack & RViz (waits for map from Terminal 2; load_map defaults to false)
 ros2 launch amr_bringup navigation.launch.py
 ```
-*(Starts Nav2 path planners, controllers, costmaps, and opens the single RViz navigation window with camera overlay. It will wait for whichever map you open).*
 
-#### Terminal 3: Open Whichever Map You Want
-In a third terminal, load your map file:
+#### Option B: Single-Command Combined Launch
+Load the 2D occupancy map, AMCL, matching 3D `.pcd` cloud, Nav2, and RViz together:
 ```bash
-cd ~/amr_ws
-source /opt/ros/jazzy/setup.bash
-source install/setup.bash
-ros2 launch amr_bringup map.launch.py map:=/home/gyrotronics/amr_ws/maps/my_map.yaml
+# Loads map_3.yaml + auto-resolves map_3.pcd (or pass map:=/home/gyrotronics/amr_ws/maps/map_3.yaml)
+ros2 launch amr_bringup navigation.launch.py load_map:=true map:=map_3
 ```
-*(Replace with any map path, e.g. `map:=/home/gyrotronics/amr_ws/maps/office_map.yaml`).*
 
-* **Set Initial Pose:** In RViz, click the **2D Pose Estimate** button and drag the green arrow on the map to match the robot's physical location.
-* **Set Navigation Goal:** Click the **Nav2 Goal** tool and click your target waypoint.
-* **Switch Maps Anytime:** To load a different map, simply stop Terminal 3 (`Ctrl + C`) and run `map.launch.py` with your new map file without restarting Terminal 1 or Terminal 2.
+* **Map & 3D PCD Auto-Resolution:** Passing `map:=<name>` (e.g. `map:=map_3`), `map:=<name>.yaml`, or a full path automatically resolves `~/amr_ws/maps/<name>.yaml` and pairs it with `~/amr_ws/maps/<name>.pcd` for RViz (`Dense_3D_PointCloud_Map` on `/Laser_map`). Override the cloud explicitly with `pcd_file:=/path/to/cloud.pcd` if needed.
+* **Set Initial Pose:** In RViz, click **2D Pose Estimate** and align the green arrow to the robot's physical position.
+* **Send Goal:** Click **Nav2 Goal** on the target destination on the map.
+* **Switch Maps:** Stop Terminal 2 (`Ctrl + C`) and launch `ros2 launch amr_bringup map.launch.py map:=<other_map>` without restarting the robot base or Nav2.
 
 ---
 
-### Step 4: Standalone Camera Stream (Optional)
-If you want to view the RealSense RGB stream in a dedicated lightweight window:
+### Step 4: 3D Volumetric OctoMap (Optional)
+To generate a 3D volumetric voxel grid alongside FAST-LIO:
+
 ```bash
-ros2 run rqt_image_view rqt_image_view /camera/camera/color/image_raw
+# Launch FAST-LIO 3D Mapping with OctoMap enabled
+ros2 launch amr_bringup mapping.launch.py use_octomap:=true
+
+# Or launch standalone OctoMap server on an active point cloud
+ros2 launch amr_bringup octomap.launch.py
 ```
+*(Visualizes 3D occupancy voxels on `/octomap_full` and 2D floor projection on `/projected_map`).*
 
 ---
 
-## 🏗 System Architecture
+## 🌐 Web GUI Control Station
 
+A responsive browser-based mission control dashboard accessible from any phone, tablet, or laptop on the local network.
+
+### Accessing the Web GUI
+Open any browser connected to the same Wi-Fi / Hotspot:
 ```
-                  ┌───────────────────────────────┐
-                  │    Livox Mid-360 LiDAR        │
-                  └──────────────┬────────────────┘
-                                 │
-                                 ▼
-                     [ pointcloud_to_laserscan ]
-                                 │
-                                 ▼
-                             /scan (2D)
-                                 │
-                                 ▼
-  odom ──> base_footprint ──> [ Nav2 Costmaps & Planner ]
-    ▲                                │
-    │ (Wheel Odometry)               ▼
-[ Arduino Motor Bridge ]          /cmd_vel
-    ▲                                │
-    │                                ▼
-4-Wheel Skid-Steer Motors       Motor Hardware
+http://<ROBOT_IP>:5000
 ```
+*(Default static IP or local IP displayed on boot, e.g. `http://192.168.31.192:5000`).*
+
+### Managing the GUI Service
+The Web GUI runs automatically on system boot via systemd:
+```bash
+# Check service status
+systemctl status amr-web-gui.service
+
+# Restart GUI service after updates
+bash ~/amr_ws/restart_gui.sh
+
+# Or start manually in foreground
+bash ~/amr_ws/start_web_gui.sh
+```
+
+### ✨ Web GUI Features
+1. **Teleoperation & Safety Interlock:**
+   - On-screen touch joystick, directional D-pad, and WASD keyboard control.
+   - Real-time speed and acceleration limit sliders.
+   - **Emergency Stop System:** Prominent `E-STOP` button. Inhibits motor velocity commands when hardware or software e-stop is triggered. Clearable via **Release E-Stop**.
+2. **Interactive 2D & 3D Visualizer:**
+   - Real-time 2D canvas rendering of `/map` and planned path `/plan`.
+   - Click-to-set **2D Nav Goal** and **2D Initial Pose Estimate**.
+   - 3D LiDAR point cloud viewer (Three.js OrbitControls) with zero-leak VRAM texture caching and WebGL auto-recovery.
+3. **Unified Map Management:**
+   - 1-click **Save to Disk**: Automatically captures both 3D Point Cloud (`.pcd` / `.ply`) and 2D Nav2 Map (`.yaml` / `.pgm`).
+   - Saved Map Library table with `3D PCD` and `2D Nav` badges, map preview, and 1-click Nav2 map loader.
+4. **Process Management:**
+   - One-click Start / Stop for Robot Base, 3D SLAM Mapping, and Nav2 Navigation.
+   - Real-time streaming terminal logs for background ROS 2 processes.
+5. **Waypoints & Missions:**
+   - Multi-point waypoint queue with dwell times, looping, and pause/resume.
+6. **Live Camera Vision:**
+   - Real-time low-latency MJPEG color stream from `/camera/camera/color/image_raw`.
 
 ---
 
-## ⚙️ Hardware Connections
+## 🛠 Helper & Utility Scripts
 
-| Device | Interface / Port | Default Setting | Notes |
+| Script | Purpose |
+| :--- | :--- |
+| `start_web_gui.sh` | Launches Web GUI server directly in foreground |
+| `restart_gui.sh` | Rebuilds `amr_web_gui` and restarts the background web service |
+| `connect_wifi.sh` | Connects robot to a specified Wi-Fi network |
+| `hotspot_on.sh` | Activates robot's onboard Wi-Fi hotspot mode |
+| `hotspot_off.sh` | Disables hotspot mode and reconnects to local Wi-Fi |
+| `scripts/set_static_ip.sh` | Configures a permanent static IP address on Ethernet/Wi-Fi |
+| `save_map.sh` | Saves both 3D (.pcd/.ply) and 2D (.yaml/.pgm) maps in one command |
+| `scripts/update_udev_rules.sh` | Configures persistent `/dev/arduino`, `/dev/imu`, and `/dev/gps` symlinks |
+| `scripts/save_3d_map.sh` | Triggers FAST-LIO service to save 3D point cloud map to `.pcd` |
+| `scripts/ota_update.sh` | Git-based over-the-air firmware/software update manager |
+
+---
+
+## ⚙️ Hardware Connections & Port Mapping
+
+| Device | Linux Port / Symlink | Baudrate / Interface | Notes |
 | :--- | :--- | :--- | :--- |
-| **Arduino Motor Controller** | `/dev/arduino` (USB) | 115200 baud | Dual optical encoder feedback |
-| **Witmotion IMU** | `/dev/imu` (USB) | 9600 baud | Mounted center chassis (`imu_link`), publishes `/witmotion/imu` (fused into EKF odometry) |
-| **NMEA GPS Receiver** | `/dev/gps` (USB) | 9600 baud | Mounted top rear (`gps_link`), publishes `/fix` (outdoor only) |
-| **Livox Mid-360 LiDAR** | Ethernet | 192.168.1.1XX | Configured in `MID360_config.json` |
-| **Intel RealSense D435/D455** | USB 3.0 (Blue Port) | High-speed UVC | RGB + Depth + 3D PointCloud |
-
----
-
-## 🛡️ Low-Obstacle Avoidance
-Obstacles lower than the LiDAR plane are protected by:
-1. **RealSense 3D Obstacle Layer**: Nav2 local costmap subscribes directly to `/camera/camera/depth/color/points` to mark low obstacles in front of the robot.
-2. **Ground Slice Filter**: `pointcloud_to_laserscan` projects points between `0.05m` (5 cm floor clearance) and `1.00m` into `/scan`.
+| **Arduino/Teensy Controller** | `/dev/arduino` (`ttyACM0`) | 115200 baud | 4-wheel stepper skid-steer & optical encoders |
+| **Witmotion IMU** | `/dev/imu` (`ttyUSB0`) | 9600 baud | 9-axis IMU mounted center chassis (`imu_link`) |
+| **NMEA GPS Receiver** | `/dev/gps` (`ttyUSB1`) | 9600 baud | Top rear mounted (`gps_link`), outdoor navigation |
+| **Livox Mid-360 LiDAR** | Ethernet | 192.168.1.1XX | 360° LiDAR, configured in `MID360_config.json` |
+| **Intel RealSense D435/D455** | USB 3.0 | High-speed UVC | RGB + Depth + 3D Obstacle Layer PointCloud |
 
 ---
 
 ## 🛠 Compilation & Build Instructions
 
-To recompile workspace packages after making changes:
+To build or recompile packages:
 ```bash
 cd ~/amr_ws
 source /opt/ros/jazzy/setup.bash
 colcon build --symlink-install
 source install/setup.bash
 ```
-
----
-
-## 🌐 Web GUI Control Station (Python Flask & Browser Access)
-
-A responsive, high-performance web dashboard accessible from any browser (phone, tablet, laptop) using the robot's static or dynamic IP address.
-
-### 🚀 Starting the Web GUI
-In a terminal:
-```bash
-cd ~/amr_ws
-./start_web_gui.sh
-```
-Or via ROS 2 launch:
-```bash
-ros2 launch amr_web_gui web_gui.launch.py
-```
-
-### 📱 Accessing via URL
-Open any web browser on a device connected to the same Wi-Fi / network:
-```
-http://<ROBOT_STATIC_IP>:5000
-```
-*(For example: `http://192.168.31.192:5000`)*
-
-### ⚙️ Setting a Static IP on the Robot
-To assign a permanent static IP to the robot's Wi-Fi or Ethernet:
-```bash
-cd ~/amr_ws
-sudo bash scripts/set_static_ip.sh
-```
-
-### ✨ Web GUI Features:
-1. **Drive & Teleoperation**:
-   - Virtual on-screen Touch/Mouse Joystick
-   - Directional D-Pad (Forward, Reverse, Turn, In-place Spin, Stop)
-   - Keyboard WASD & Arrow Keys controls
-   - Real-time linear & angular speed limit sliders
-   - Big Emergency Stop (`E-STOP`) button
-2. **Live Vision**:
-   - Real-time MJPEG camera stream from `/camera/camera/color/image_raw` with fullscreen toggle
-3. **Hardware & Process Control**:
-   - Start / Stop **Robot Base** (Arduino, IMU, LiDAR, Camera, GPS)
-   - Start / Stop **SLAM 2D Mapping**
-   - Start / Stop **Nav2 Autonomous Navigation** with map selection
-4. **Interactive 2D Map & Autonomous Navigation**:
-   - Live Canvas rendering of `/map` grid and planned global path `/plan`
-   - Real-time robot pose indicator (position & heading arrow)
-   - Click-to-set **2D Nav Goal** (waypoint navigation)
-   - Click-to-set **2D Initial Pose Estimate** (AMCL localization)
-   - Pan & Zoom controls
-5. **Maps Library**:
-   - Save current SLAM map directly from browser to `~/amr_ws/maps/`
-   - Browse saved `.yaml` maps and choose which to load
-6. **Live Terminal Logs**:
-   - Real-time terminal output stream for each background ROS 2 process
-7. **Network & IP Diagnostics**:
-   - Live status of network interfaces, IP addresses, and static IP configuration
-
+*(To build a single package, use `colcon build --packages-select <package_name> --symlink-install`).*

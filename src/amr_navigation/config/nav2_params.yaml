@@ -1,30 +1,30 @@
 amcl:
   ros__parameters:
-    alpha1: 0.2
-    alpha2: 0.2
-    alpha3: 0.2
-    alpha4: 0.2
-    alpha5: 0.2
+    alpha1: 0.25                  # Expected rotation noise from rotation (covers skid-steer scrub & discrete turns)
+    alpha2: 0.20                  # Expected rotation noise from translation
+    alpha3: 0.25                  # Expected translation noise from translation
+    alpha4: 0.20                  # Expected translation noise from rotation
+    alpha5: 0.20
     base_frame_id: "base_footprint"
     beam_skip_distance: 0.5
     beam_skip_error_threshold: 0.9
     beam_skip_threshold: 0.3
-    do_beamskip: false
+    do_beamskip: true             # Ignore unmapped clutter/people so transient obstacles don't rotate map->odom
     global_frame_id: "map"
     lambda_short: 0.1
-    laser_likelihood_max_dist: 2.0
-    laser_max_range: 100.0
-    laser_min_range: -1.0
+    laser_likelihood_max_dist: 2.5
+    laser_max_range: 19.5         # Must be < pointcloud_to_laserscan (range_max 20.0 + inf_epsilon 1.0 = 21.0) so miss rays are not treated as 21m walls
+    laser_min_range: 0.28         # Outside robot footprint corner radius (0.262m)
     laser_model_type: "likelihood_field"
-    max_beams: 60
-    max_particles: 2000
-    min_particles: 500
+    max_beams: 120                # 120 beams for solid wall feature matching
+    max_particles: 3000
+    min_particles: 1000
     odom_frame_id: "odom"
     pf_err: 0.05
-    pf_z: 0.99
-    recovery_alpha_fast: 0.0
+    pf_z: 0.95
+    recovery_alpha_fast: 0.0      # Disabled: prevents random-yaw particle injection from rotating map->odom on transient scan mismatches
     recovery_alpha_slow: 0.0
-    resample_interval: 1
+    resample_interval: 2
     robot_model_type: "nav2_amcl::DifferentialMotionModel"
     save_pose_rate: 0.5
     set_initial_pose: true
@@ -33,16 +33,16 @@ amcl:
       y: 0.0
       z: 0.0
       yaw: 0.0
-    sigma_hit: 0.2
+    sigma_hit: 0.20               # 20 cm likelihood basin for crisp wall locking
     tf_broadcast: true
     transform_tolerance: 1.0
-    update_min_a: 0.2
-    update_min_d: 0.25
-    z_hit: 0.5
+    update_min_a: 0.15            # Resample on ~8.6 deg turn
+    update_min_d: 0.15            # Resample on 15 cm movement
+    z_hit: 0.70                   # 70% weight on map hits
     z_max: 0.05
-    z_rand: 0.5
+    z_rand: 0.20                  # 20% random/unmapped obstacle allowance
     z_short: 0.05
-    scan_topic: scan
+    scan_topic: /scan
 
 bt_navigator:
   ros__parameters:
@@ -54,18 +54,12 @@ bt_navigator:
     wait_for_service_timeout: 1000
     action_server_result_timeout: 900.0
     navigators: ["navigate_to_pose", "navigate_through_poses"]
+    default_nav_to_pose_bt_xml: "/opt/ros/jazzy/share/nav2_bt_navigator/behavior_trees/navigate_to_pose_w_replanning_and_recovery.xml"
+    default_nav_through_poses_bt_xml: "/opt/ros/jazzy/share/nav2_bt_navigator/behavior_trees/navigate_through_poses_w_replanning_and_recovery.xml"
     navigate_to_pose:
       plugin: "nav2_bt_navigator::NavigateToPoseNavigator"
     navigate_through_poses:
       plugin: "nav2_bt_navigator::NavigateThroughPosesNavigator"
-    # 'default_nav_through_poses_bt_xml' and 'default_nav_to_pose_bt_xml' are use defaults:
-    # nav2_bt_navigator/navigate_to_pose_w_replanning_and_recovery.xml
-    # nav2_bt_navigator/navigate_through_poses_w_replanning_and_recovery.xml
-    # They can be set here or via a RewrittenYaml remap from a parent launch file to Nav2.
-
-    # plugin_lib_names is used to add custom BT plugins to the executor (vector of strings).
-    # Built-in plugins are added automatically
-    # plugin_lib_names: []
 
     error_code_names:
       - compute_path_error_code
@@ -73,12 +67,12 @@ bt_navigator:
 
 controller_server:
   ros__parameters:
-    controller_frequency: 20.0
+    controller_frequency: 10.0
     costmap_update_timeout: 0.30
     min_x_velocity_threshold: 0.001
     min_y_velocity_threshold: 0.5
     min_theta_velocity_threshold: 0.001
-    failure_tolerance: 0.3
+    failure_tolerance: 0.5
     progress_checker_plugins: ["progress_checker"]
     goal_checker_plugins: ["general_goal_checker"] # "precise_goal_checker"
     controller_plugins: ["FollowPath"]
@@ -87,110 +81,113 @@ controller_server:
     # Progress checker parameters
     progress_checker:
       plugin: "nav2_controller::SimpleProgressChecker"
-      required_movement_radius: 0.3
-      movement_time_allowance: 15.0
+      required_movement_radius: 0.05      # Only 5 cm required (prevents false aborts during in-place turns)
+      movement_time_allowance: 60.0       # Generous 60s window eliminates false progress aborts
     # Goal checker parameters
     general_goal_checker:
       stateful: True
       plugin: "nav2_controller::SimpleGoalChecker"
-      xy_goal_tolerance: 0.30
-      yaw_goal_tolerance: 0.35
+      xy_goal_tolerance: 0.22             # 22 cm tolerance: reliably stops in zone near walls/home without stuttering
+      yaw_goal_tolerance: 0.40            # ~23 deg tolerance: prevents skid-steer yaw hunting/overshoot
     FollowPath:
       plugin: "nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController"
-      desired_linear_vel: 0.40
-      lookahead_dist: 0.5
-      min_lookahead_dist: 0.25
-      max_lookahead_dist: 0.8
-      lookahead_time: 1.2
-      rotate_to_heading_angular_vel: 0.60
-      transform_tolerance: 0.2
-      use_velocity_scaled_lookahead_dist: false
-      min_approach_linear_vel: 0.12
-      approach_velocity_scaling_dist: 0.5
-      use_collision_detection: false
-      use_regulated_linear_velocity_scaling: true
-      use_cost_regulated_linear_velocity_scaling: false
-      regulated_linear_scaling_min_radius: 0.90
-      regulated_linear_scaling_min_speed: 0.20
+      desired_linear_vel: 0.45            # High-torque cruising speed (avoids stepper stall)
+      lookahead_dist: 0.60                # Smooth trajectory tracking
+      min_lookahead_dist: 0.30
+      max_lookahead_dist: 1.00
+      lookahead_time: 1.4
+      rotate_to_heading_angular_vel: 0.25 # High torque 14 deg/s in-place turn: NEVER stalls skid-steer tires or trips ALM
+      transform_tolerance: 0.5
+      use_velocity_scaled_lookahead_dist: true
+      min_approach_linear_velocity: 0.14  # Solid minimum approach speed prevents stepper stall on final 50 cm
+      approach_velocity_scaling_dist: 0.50  # Begin decelerating over final 50 cm
+      use_collision_detection: true       # Real-time lookahead collision check (immediate stop on obstacle)
+      max_allowed_time_to_collision_up_to_carrot: 0.55  # 0.55s lookahead avoids false triggers on walls behind Home pose
+      use_regulated_linear_velocity_scaling: false # DISABLED: maintains full 0.45 m/s speed on open paths!
+      use_cost_regulated_linear_velocity_scaling: false # Prevents crawling to a halt near inflated obstacles
+      cost_scaling_dist: 0.40
+      cost_scaling_gain: 1.0
+      inflation_cost_scaling_factor: 7.0
+      regulated_linear_scaling_min_radius: 0.40
+      regulated_linear_scaling_min_speed: 0.25
       use_rotate_to_heading: true
-      rotate_to_heading_min_angle: 0.35
-      max_angular_accel: 2.0
-      max_linear_accel: 1.5
+      rotate_to_heading_min_angle: 0.22   # In-place turn when heading error > ~12.6 deg (keeps discrete F/B/L/R robot on path)
+      max_angular_accel: 0.80             # 0.80 rad/s²: initial step = 0.08 rad/s, cleanly clears deadband on 1st cycle!
+      max_linear_accel: 0.40              # Smooth linear acceleration
+      max_linear_decel: 1.00              # Snappy 1.0 m/s² deceleration (stops in < 0.45s / 10cm on obstacle)
+      max_angular_decel: 1.20             # Crisp angular deceleration
 
 local_costmap:
   local_costmap:
     ros__parameters:
-      update_frequency: 5.0
-      publish_frequency: 2.0
+      update_frequency: 10.0          # 10 Hz: real-time obstacle perception matching LiDAR 10 Hz rate
+      publish_frequency: 5.0
       global_frame: odom
       robot_base_frame: base_footprint
       rolling_window: true
-      width: 3
-      height: 3
+      width: 4
+      height: 4
       resolution: 0.05
-      footprint: "[ [0.20, 0.20], [0.20, -0.20], [-0.20, -0.20], [-0.20, 0.20] ]"
-      plugins: ["voxel_layer", "inflation_layer"]
-      inflation_layer:
-        plugin: "nav2_costmap_2d::InflationLayer"
-        cost_scaling_factor: 5.0
-        inflation_radius: 0.35
-      voxel_layer:
-        plugin: "nav2_costmap_2d::VoxelLayer"
+      transform_tolerance: 0.5
+      footprint: "[ [0.19, 0.18], [0.19, -0.18], [-0.19, -0.18], [-0.19, 0.18] ]"
+      plugins: ["obstacle_layer", "inflation_layer"]
+      obstacle_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
         enabled: True
-        publish_voxel_map: True
-        origin_z: 0.0
-        z_resolution: 0.05
-        z_voxels: 16
-        max_obstacle_height: 2.0
-        mark_threshold: 0
+        footprint_clearing_enabled: true
         observation_sources: scan
         scan:
           topic: /scan
-          max_obstacle_height: 2.0
+          max_obstacle_height: 2.00
+          min_obstacle_height: 0.00
           clearing: True
           marking: True
           data_type: "LaserScan"
-          raytrace_max_range: 3.5
-          raytrace_min_range: 0.0
-          obstacle_max_range: 3.0
-          obstacle_min_range: 0.0
-      static_layer:
-        plugin: "nav2_costmap_2d::StaticLayer"
-        map_subscribe_transient_local: True
+          raytrace_max_range: 3.5    # Greater than obstacle_max_range for guaranteed clearing
+          raytrace_min_range: 0.28   # Outside robot footprint corner radius (0.262m)
+          obstacle_max_range: 2.5
+          obstacle_min_range: 0.28
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        cost_scaling_factor: 6.5       # Steeper cost gradient allows navigation through narrow doorways & near Home
+        inflation_radius: 0.28          # 28 cm inflation: covers 26.2 cm robot corner radius without blocking tight Home docks
       always_send_full_costmap: True
 
 global_costmap:
   global_costmap:
     ros__parameters:
-      update_frequency: 1.0
+      update_frequency: 2.0
       publish_frequency: 1.0
       global_frame: map
       robot_base_frame: base_footprint
-      footprint: "[ [0.20, 0.20], [0.20, -0.20], [-0.20, -0.20], [-0.20, 0.20] ]"
+      transform_tolerance: 0.5
+      footprint: "[ [0.19, 0.18], [0.19, -0.18], [-0.19, -0.18], [-0.19, 0.18] ]"
       resolution: 0.05
       track_unknown_space: true
       plugins: ["static_layer", "obstacle_layer", "inflation_layer"]
       obstacle_layer:
         plugin: "nav2_costmap_2d::ObstacleLayer"
         enabled: True
+        footprint_clearing_enabled: true
         observation_sources: scan
         scan:
           topic: /scan
-          max_obstacle_height: 2.0
+          max_obstacle_height: 2.00
+          min_obstacle_height: 0.00
           clearing: True
           marking: True
           data_type: "LaserScan"
-          raytrace_max_range: 3.5
-          raytrace_min_range: 0.0
-          obstacle_max_range: 3.0
-          obstacle_min_range: 0.0
+          raytrace_max_range: 5.0    # Clearing rays clear out to 5.0m
+          raytrace_min_range: 0.28
+          obstacle_max_range: 3.5    # Obstacles marked only within 3.5m
+          obstacle_min_range: 0.28
       static_layer:
         plugin: "nav2_costmap_2d::StaticLayer"
         map_subscribe_transient_local: True
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
-        cost_scaling_factor: 5.0
-        inflation_radius: 0.35
+        cost_scaling_factor: 6.5       # Steeper cost gradient allows navigation through narrow doorways & near Home
+        inflation_radius: 0.28          # 28 cm inflation: covers 26.2 cm robot corner radius without blocking tight Home docks
       always_send_full_costmap: True
 
 # The yaml_filename does not need to be specified since it going to be set by defaults in launch.
@@ -214,8 +211,8 @@ planner_server:
     costmap_update_timeout: 1.0
     GridBased:
       plugin: "nav2_navfn_planner::NavfnPlanner"
-      tolerance: 0.5
-      use_astar: false
+      tolerance: 0.50                   # 50 cm tolerance: instantly finds valid path without exhaustive search
+      use_astar: true                   # A* algorithm prevents potential field local-minima/saddle-point failures
       allow_unknown: true
 
 smoother_server:
@@ -223,9 +220,9 @@ smoother_server:
     smoother_plugins: ["simple_smoother"]
     simple_smoother:
       plugin: "nav2_smoother::SimpleSmoother"
-      tolerance: 1.0e-10
-      max_its: 1000
-      do_refinement: True
+      tolerance: 1.0e-3
+      max_its: 200
+      do_refinement: False
 
 behavior_server:
   ros__parameters:
@@ -249,10 +246,10 @@ behavior_server:
     global_frame: map
     robot_base_frame: base_footprint
     transform_tolerance: 0.1
-    simulate_ahead_time: 2.0
-    max_rotational_vel: 1.0
-    min_rotational_vel: 0.4
-    rotational_acc_lim: 3.2
+    simulate_ahead_time: 1.0
+    max_rotational_vel: 0.40
+    min_rotational_vel: 0.25
+    rotational_acc_lim: 0.80
 
 waypoint_follower:
   ros__parameters:
@@ -294,10 +291,10 @@ velocity_smoother:
     stamp_smoothed_velocity_with_smoothing_time: False
     scale_velocities: False
     feedback: "OPEN_LOOP"
-    max_velocity: [0.55, 0.0, 0.90]
-    min_velocity: [-0.20, 0.0, -0.90]
-    max_accel: [0.9, 0.0, 1.4]
-    max_decel: [-0.9, 0.0, -1.4]
+    max_velocity: [0.45, 0.0, 0.40]      # Safe cruising speed 0.45 m/s, gentle 0.40 rad/s rotation
+    min_velocity: [-0.20, 0.0, -0.40]     # Max reverse speed 0.20 m/s
+    max_accel: [0.40, 0.0, 0.80]         # Safe linear acceleration 0.40 m/s², crisp 0.80 rad/s² angular accel
+    max_decel: [-1.00, 0.0, -1.20]       # Snappy -1.0 m/s² linear braking (stops in 0.45s), -1.20 rad/s² angular decel
     odom_topic: "odom"
     odom_duration: 0.1
     deadband_velocity: [0.0, 0.0, 0.0]
@@ -310,31 +307,25 @@ collision_monitor:
     cmd_vel_in_topic: "cmd_vel_smoothed"
     cmd_vel_out_topic: "cmd_vel"
     state_topic: "collision_monitor_state"
-    transform_tolerance: 0.2
-    source_timeout: 1.0
+    transform_tolerance: 0.5
+    source_timeout: 5.0
     base_shift_correction: True
     stop_pub_timeout: 2.0
-    # Polygons represent zone around the robot for "stop", "slowdown" and "limit" action types,
-    # and robot footprint for "approach" action type.
-    polygons: ["FootprintApproach"]
-    FootprintApproach:
+    polygons: ["PolygonStop"]
+    PolygonStop:
       type: "polygon"
-      action_type: "approach"
-      footprint_topic: "/local_costmap/published_footprint"
-      time_before_collision: 0.8
-      simulation_time_step: 0.1
-      min_points: 6
+      points: "[ [-0.25, -0.25], [-0.25, 0.25], [0.25, 0.25], [0.25, -0.25] ]"
+      action_type: "stop"
+      min_points: 4
       visualize: False
-      enabled: True
+      enabled: False                    # Transparent pass-through: obstacle collision handled by Nav2 controller & costmaps
     observation_sources: ["scan"]
     scan:
       type: "scan"
-      topic: "scan"
-      min_height: 0.15
+      topic: "/scan"
+      min_height: 0.00
       max_height: 2.0
-      enabled: True
-
-      filter_coef: 0.1
+      enabled: False
 
     # Dock instances
     # The following example illustrates configuring dock instances.

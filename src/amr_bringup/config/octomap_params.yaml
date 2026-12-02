@@ -1,0 +1,37 @@
+octomap_server:
+  ros__parameters:
+    resolution: 0.05               # 5 cm 3D voxel resolution
+    frame_id: "odom"               # Global reference frame
+    base_frame_id: "base_footprint" # Robot ground reference
+
+    # Occupancy update probabilities
+    sensor_model:
+      max_range: 12.0              # Max sensor distance to integrate
+      hit: 0.70                    # Probability for occupied hit
+      miss: 0.40                   # Probability for free space raytrace
+      min: 0.12                    # Min clamping threshold
+      max: 0.97                    # Max clamping threshold
+
+    # Ground plane filtering (segments floor and marks it as FREE, not obstacle)
+    filter_ground_plane: true
+    ground_filter:
+      distance: 0.12               # Max distance of points from ground plane
+      angle: 0.20                  # Max normal angle deviation
+      plane_distance: 0.12         # Ground plane distance
+
+    # Height slicing for points to insert into the octree
+    # (base_footprint is at z ~ -0.09m in odom, so -0.20m includes floor for ground filter)
+    point_cloud_min_z: -0.25       # Minimum height in odom
+    point_cloud_max_z: 2.20        # Maximum height in odom
+
+    # Height slicing for 2D map projection & occupied voxel visualization
+    # Voxels below 0.02m in odom (>11cm above floor) are NOT shown as obstacles,
+    # ensuring the floor stays completely clean and white/free.
+    occupancy_min_z: 0.02          # Minimum obstacle height in odom frame (~11cm above floor)
+    occupancy_max_z: 2.00          # Maximum obstacle height in odom frame
+
+    filter_speckles: false         # Disabled for ARM/Jetson CPU performance
+    incremental_2D_projection: false # Disabled: batch projection prevents CPU 100% freeze
+    publish_free_space: false
+    track_changes: false
+    listen_changes: false

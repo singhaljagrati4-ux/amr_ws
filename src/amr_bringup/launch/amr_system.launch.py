@@ -2,7 +2,7 @@ import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
-from launch.conditions import IfCondition
+from launch.conditions import IfCondition, UnlessCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
@@ -27,6 +27,7 @@ def generate_launch_description():
     use_camera = LaunchConfiguration('use_camera')
     use_fast_lio = LaunchConfiguration('use_fast_lio')
     use_nav2 = LaunchConfiguration('use_nav2')
+    use_localization = LaunchConfiguration('use_localization')
     use_rviz = LaunchConfiguration('rviz')
 
     # Declare arguments
@@ -37,6 +38,7 @@ def generate_launch_description():
     declare_use_camera = DeclareLaunchArgument('use_camera', default_value='true', description='Launch RealSense D455/D435 Camera')
     declare_use_fast_lio = DeclareLaunchArgument('use_fast_lio', default_value='true', description='Launch FAST-LIO2 SLAM')
     declare_use_nav2 = DeclareLaunchArgument('use_nav2', default_value='true', description='Launch Nav2 navigation stack')
+    declare_use_localization = DeclareLaunchArgument('use_localization', default_value='false', description='Launch dual EKF and NavSat sensor fusion (set true for GPS outdoor use)')
     declare_use_rviz = DeclareLaunchArgument('rviz', default_value='true', description='Launch RViz2')
 
     # 1. URDF Robot State Publisher & Static Joints
@@ -56,7 +58,8 @@ def generate_launch_description():
         executable='joint_state_publisher',
         name='joint_state_publisher',
         output='screen',
-        parameters=[{'use_sim_time': use_sim_time}]
+        parameters=[{'use_sim_time': use_sim_time}],
+        condition=UnlessCondition(use_hardware)
     )
 
     # 2. Hardware: Arduino Motor Bridge & Wheel Odometry (publish_tf=false when EKF is active)
@@ -92,10 +95,11 @@ def generate_launch_description():
         launch_arguments={
             'camera_name': 'camera',
             'camera_namespace': 'camera',
-            'pointcloud.enable': 'true',
-            'align_depth.enable': 'true',
+            'rgb_camera.profile': '640x480x15',
             'enable_color': 'true',
-            'enable_depth': 'true',
+            'enable_depth': 'false',
+            'align_depth.enable': 'false',
+            'pointcloud.enable': 'false',
         }.items(),
         condition=IfCondition(use_camera)
     )
@@ -117,7 +121,8 @@ def generate_launch_description():
         PythonLaunchDescriptionSource(
             os.path.join(pkg_localization, 'launch', 'localization.launch.py')
         ),
-        launch_arguments={'use_sim_time': use_sim_time}.items()
+        launch_arguments={'use_sim_time': use_sim_time}.items(),
+        condition=IfCondition(use_localization)
     )
 
     # 8. Navigation: Nav2 Stack + PointCloud-to-LaserScan Converter
@@ -151,6 +156,7 @@ def generate_launch_description():
         declare_use_camera,
         declare_use_fast_lio,
         declare_use_nav2,
+        declare_use_localization,
         declare_use_rviz,
         robot_state_publisher_node,
         joint_state_publisher_node,

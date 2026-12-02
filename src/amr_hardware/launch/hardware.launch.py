@@ -44,8 +44,14 @@ def generate_launch_description():
 
     declare_skid_factor = DeclareLaunchArgument(
         'skid_factor',
-        default_value='1.40',
+        default_value='2.80',
         description='Calibrated skid-steer scrub multiplier for exact turning angles'
+    )
+
+    declare_steps_per_rev = DeclareLaunchArgument(
+        'steps_per_rev',
+        default_value='800',
+        description='Steps per revolution for stepper drivers (800 steps/rev)'
     )
 
     motor_bridge_node = Node(
@@ -59,7 +65,7 @@ def generate_launch_description():
             'wheel_radius': wheel_radius,
             'track_width': track_width,
             'skid_factor': skid_factor,
-            'steps_per_rev': 1000
+            'steps_per_rev': LaunchConfiguration('steps_per_rev')
         }]
     )
 
@@ -69,6 +75,7 @@ def generate_launch_description():
         name='wheel_odometry_node',
         output='screen',
         parameters=[{
+            'wheel_radius': wheel_radius,
             'track_width': track_width,
             'publish_tf': publish_tf,
             'velocity_topic': '/actual_vel'  # Use actual Arduino velocity, not raw cmd_vel
@@ -82,6 +89,7 @@ def generate_launch_description():
         declare_wheel_radius,
         declare_track_width,
         declare_skid_factor,
+        declare_steps_per_rev,
         motor_bridge_node,
         wheel_odometry_node
     ])

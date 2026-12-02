@@ -69,7 +69,7 @@ def parse_poses_arg(arg_str: str):
         return []
 
 
-def run_mission(waypoints, loop=False):
+def run_mission(waypoints, loop=False, loop_count=1, dwell_time=1.0):
     if not waypoints:
         print("[WARN] No waypoints provided. Exiting.")
         return
@@ -82,7 +82,9 @@ def run_mission(waypoints, loop=False):
     print("="*60)
     for idx, wp in enumerate(waypoints, 1):
         print(f"  {idx}. {wp.get('label', f'Goal {idx}')}: (x={wp['x']:.2f}, y={wp['y']:.2f}, yaw={wp['yaw']:.2f} rad / {math.degrees(wp['yaw']):.1f}°)")
-    print(f"  Loop mode: {'ENABLED' if loop else 'DISABLED'}")
+    loop_desc = "INFINITE" if loop else (f"{loop_count} CYCLES" if loop_count > 1 else "SINGLE RUN")
+    print(f"  Loop mode: {loop_desc}")
+    print(f"  Hold time at each waypoint: {dwell_time:.1f} seconds")
     print("="*60 + "\n")
 
     print("[INFO] Waiting for Nav2 to become active...")
@@ -121,13 +123,14 @@ def run_mission(waypoints, loop=False):
                     print(f"   ✕ Navigation to {label} failed.")
                     return
 
-                # Pause 1 second before heading to next goal
-                if idx < len(waypoints):
-                    print(f"   [PAUSE] Waiting 1.0s before heading to next goal...")
-                    time.sleep(1.0)
+                # Pause at waypoint according to dwell_time
+                if dwell_time > 0:
+                    print(f"   [HOLD] Holding at {label} for {dwell_time:.1f}s...")
+                    time.sleep(dwell_time)
 
-            print(f"\n🎉 All {len(waypoints)} waypoints completed successfully!")
-            if not loop:
+            print(f"\n🎉 Cycle #{cycle} ({len(waypoints)} waypoints) completed successfully!")
+            if not loop and cycle >= loop_count:
+                print(f"Mission finished ({loop_count} cycles completed).")
                 break
 
     except KeyboardInterrupt:
@@ -144,7 +147,11 @@ def main():
     parser.add_argument('--file', type=str, default=None,
                         help='Path to JSON/YAML file containing waypoint list')
     parser.add_argument('--loop', action='store_true',
-                        help='Continuously loop through the waypoints')
+                        help='Continuously loop through the waypoints indefinitely')
+    parser.add_argument('--loop-count', type=int, default=1,
+                        help='Number of cycles to run (default: 1)')
+    parser.add_argument('--hold', '--dwell', type=float, default=1.0, dest='dwell_time',
+                        help='Hold/pause duration in seconds at each reached waypoint (default: 1.0s)')
     parser.add_argument('--interactive', action='store_true',
                         help='Prompt interactively in terminal for waypoint coordinates')
 
@@ -185,7 +192,7 @@ def main():
         print("[ERROR] No valid waypoints found.")
         return
 
-    run_mission(waypoints, loop=args.loop)
+    run_mission(waypoints, loop=args.loop, loop_count=args.loop_count, dwell_time=args.dwell_time)
 
 
 if __name__ == '__main__':

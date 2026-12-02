@@ -4,7 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>AMR Control Station - Flask Web GUI</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='js/vendor/leaflet/leaflet.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v={{ cache_id }}">
 </head>
 <body>
   <!-- Top Navigation Header -->
@@ -29,9 +30,19 @@
         <span class="url-text" id="activeUrlDisplay">http://{{ primary_ip }}:{{ port }}</span>
         <span class="copy-icon">📋</span>
       </div>
+      <div class="url-pill" title="Click to copy mDNS Local URL" id="mdnsUrlPill" style="margin-left: 8px; background: rgba(59, 130, 246, 0.15); border: 1px solid rgba(59, 130, 246, 0.4);">
+        <span class="url-badge" style="background: #3b82f6;">LOCAL</span>
+        <span class="url-text" id="mdnsUrlDisplay">http://gyrotronix.local:{{ port }}</span>
+        <span class="copy-icon">📋</span>
+      </div>
     </div>
 
     <div class="header-right">
+      <div class="user-pill" id="userPill" style="display:none; align-items:center; gap:8px; margin-right:12px;">
+        <span class="badge badge-info" id="userDisplayBadge" style="font-weight:700; letter-spacing:0.5px;">👤 HULC1.0</span>
+        <button class="btn btn-secondary btn-xs" id="btnOpenChangePwd" onclick="window.openChangePasswordModal && window.openChangePasswordModal()" title="Change Security Password">🔑 Change Password</button>
+        <button class="btn btn-secondary btn-xs" id="btnLogout" onclick="window.doLogout && window.doLogout()" title="Logout from HULC 1.0">Logout</button>
+      </div>
       <button class="btn btn-estop" id="estopBtn" title="Instantly Stop All Motors">
         <span class="estop-icon">🛑</span> EMERGENCY STOP
       </button>
@@ -40,19 +51,20 @@
 
   <!-- Navigation Tabs -->
   <nav class="nav-tabs">
-    <button class="tab-btn active" data-tab="tab-dashboard">🎛 Dashboard &amp; Drive</button>
-    <button class="tab-btn" data-tab="tab-map">🗺 Live Map &amp; Navigation</button>
-    <button class="tab-btn" data-tab="tab-maps-manager">📁 Maps Manager</button>
-    <button class="tab-btn" data-tab="tab-logs">📜 Process Logs</button>
-    <button class="tab-btn" data-tab="tab-network">🌐 Network &amp; Static IP</button>
-    <button class="tab-btn" data-tab="tab-ota">🔄 Software Update</button>
+    <button class="tab-btn {% if active_tab == 'tab-dashboard' or not active_tab %}active{% endif %}" data-tab="tab-dashboard">🎛 Dashboard &amp; Drive</button>
+    <button class="tab-btn {% if active_tab == 'tab-map' %}active{% endif %}" data-tab="tab-map">🗺 3D Mapping &amp; Nav</button>
+    <button class="tab-btn {% if active_tab == 'tab-maps-manager' %}active{% endif %}" data-tab="tab-maps-manager">📁 Maps Manager</button>
+    <button class="tab-btn {% if active_tab == 'tab-logs' %}active{% endif %}" data-tab="tab-logs">📜 Process Logs</button>
+    <button class="tab-btn {% if active_tab == 'tab-wifi' %}active{% endif %}" data-tab="tab-wifi">📶 Wi-Fi &amp; Network</button>
+    <button class="tab-btn {% if active_tab == 'tab-ota' %}active{% endif %}" data-tab="tab-ota">🔄 Software Update</button>
+    <button class="tab-btn {% if active_tab == 'tab-gps-map' %}active{% endif %}" data-tab="tab-gps-map">🛰 GPS Outdoor Map</button>
   </nav>
 
   <!-- Main Content Area -->
   <main class="main-container">
 
     <!-- TAB 1: DASHBOARD & DRIVE -->
-    <section class="tab-content active" id="tab-dashboard">
+    <section class="tab-content {% if active_tab == 'tab-dashboard' or not active_tab %}active{% endif %}" id="tab-dashboard">
       <div class="dashboard-grid">
 
         <!-- Column 1: Live Video Feed & Camera Overlay -->
@@ -65,7 +77,7 @@
             </div>
           </div>
           <div class="video-container" id="videoContainer">
-            <img id="cameraStream" src="{{ url_for('video_feed') }}" alt="RealSense Stream" loading="lazy">
+            <img id="cameraStream" src="" alt="RealSense Stream" loading="lazy">
             <div class="video-overlay">
               <div class="crosshair"></div>
               <div class="video-stats">
@@ -105,17 +117,17 @@
               </div>
             </div>
 
-            <!-- 2. SLAM Mapping -->
+            <!-- 2. 3D SLAM Mapping -->
             <div class="process-item" id="proc-mapping">
               <div class="proc-info">
                 <div class="proc-name-row">
-                  <span class="proc-title">SLAM 2D Mapping</span>
+                  <span class="proc-title">3D SLAM Mapping</span>
                   <span class="badge badge-stopped" id="status-mapping">STOPPED</span>
                 </div>
-                <div class="proc-desc">Slam Toolbox 2D cartography &amp; laser mapping</div>
+                <div class="proc-desc">Livox Mid-360 LiDAR 3D cartography &amp; laser mapping</div>
               </div>
               <div class="proc-actions">
-                <button class="btn btn-primary" id="btn-start-mapping">Start SLAM</button>
+                <button class="btn btn-primary" id="btn-start-mapping">Start 3D Mapping</button>
                 <button class="btn btn-danger hidden" id="btn-stop-mapping">Stop</button>
               </div>
             </div>
@@ -164,33 +176,36 @@
                 <button class="btn-dpad" id="btnForward" title="Forward (W)">▲</button>
                 <div></div>
 
-                <button class="btn-dpad" id="btnTurnLeft" title="Turn Left (A)">◄</button>
+                <button class="btn-dpad" id="btnRotateLeft" title="Rotate Left (A / Q)">↺</button>
                 <button class="btn-dpad btn-dpad-stop" id="btnStop" title="Stop (Space)">■</button>
-                <button class="btn-dpad" id="btnTurnRight" title="Turn Right (D)">►</button>
+                <button class="btn-dpad" id="btnRotateRight" title="Rotate Right (D / E)">↻</button>
 
-                <button class="btn-dpad" id="btnRotateLeft" title="Spin Left (Q)">↺</button>
+                <div></div>
                 <button class="btn-dpad" id="btnBackward" title="Reverse (S)">▼</button>
-                <button class="btn-dpad" id="btnRotateRight" title="Spin Right (E)">↻</button>
+                <div></div>
               </div>
             </div>
           </div>
 
-          <!-- Speed Controls -->
-          <div class="speed-controls">
-            <div class="slider-group">
-              <div class="slider-header">
-                <span>Linear Speed Limit:</span>
-                <span class="slider-val" id="linearValDisplay">0.50 m/s</span>
-              </div>
-              <input type="range" id="linearSlider" min="0.1" max="1.0" step="0.05" value="0.5">
+          <!-- Compact Quick Speed Status & Links -->
+          <div class="teleop-speed-summary">
+            <div class="speed-summary-pill">
+              <span class="summary-item">Max v: <strong id="dashLinLimit">0.22 m/s</strong></span>
+              <span class="summary-sep">&bull;</span>
+              <span class="summary-item">Max ω: <strong id="dashAngLimit">0.35 rad/s</strong></span>
+              <span class="summary-sep">&bull;</span>
+              <span class="summary-item">Lin Accel: <strong id="dashLinAccel">0.6 m/s²</strong></span>
             </div>
-
-            <div class="slider-group">
-              <div class="slider-header">
-                <span>Angular Speed Limit:</span>
-                <span class="slider-val" id="angularValDisplay">1.00 rad/s</span>
-              </div>
-              <input type="range" id="angularSlider" min="0.2" max="2.0" step="0.1" value="1.0">
+            <div class="speed-summary-buttons">
+              <button class="btn btn-secondary btn-xs" onclick="document.getElementById('dashboardDynamicsSection').scrollIntoView({behavior: 'smooth'})">🚀 Tune Velocity ↓</button>
+              <button class="btn btn-secondary btn-xs" onclick="document.getElementById('dashboardDynamicsSection').scrollIntoView({behavior: 'smooth'})">⚡ Tune Accel ↓</button>
+            </div>
+            <!-- Live ramped velocity readout -->
+            <div class="live-vel-row">
+              <span class="live-vel-label">▶ Ramped v:</span>
+              <span class="live-vel-val" id="liveLinVel">0.000 m/s</span>
+              <span class="live-vel-label">ω:</span>
+              <span class="live-vel-val" id="liveAngVel">0.000 rad/s</span>
             </div>
           </div>
         </div>
@@ -236,42 +251,249 @@
               <span class="telem-value" id="telemGpsFix">No Signal</span>
             </div>
             <div class="telem-item" style="grid-column: span 2;">
-              <span class="telem-label">Teensy Hardware Interlock</span>
-              <span class="telem-value" id="telemHwSafety"><span class="badge badge-running">NORMAL (Drivers ON)</span></span>
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                <span class="telem-label">Teensy Hardware Interlock</span>
+                <span class="telem-label">Emergency Stop (E-Stop)</span>
+              </div>
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+                <span class="telem-value" id="telemHwSafety"><span class="badge badge-running">NORMAL (Drivers ON)</span></span>
+                <span class="telem-value" id="telemEstopStatus"><span class="badge badge-running" id="telemEstopBadge">✅ E-STOP: OFF (Normal)</span></span>
+              </div>
+            </div>
+
+            <!-- Hardware Controller Status -->
+            <div class="telem-item" style="grid-column: span 2;">
+              <span class="telem-label">Hardware Controller Status</span>
+              <div class="alm-indicator-row">
+                <div class="alm-led-group">
+                  <span class="alm-led alm-em" id="almLedEM"></span>
+                  <span class="alm-led-label">Emergency Stop</span>
+                </div>
+                <span class="badge" id="teensyConnBadge" style="margin-left:auto;">⚡ Offline</span>
+              </div>
             </div>
           </div>
         </div>
 
       </div>
+
+      <!-- Dedicated Section: Velocity & Acceleration Dynamics (Motion Control) -->
+      <section class="dashboard-dynamics-section" id="dashboardDynamicsSection">
+        <div class="dynamics-section-header">
+          <div class="dynamics-title-group">
+            <h3 class="dynamics-title">⚡ Motion Dynamics: Velocity Limits &amp; Acceleration Ramps</h3>
+            <span class="dynamics-subtitle">Tune speed constraints, acceleration ramps, and gearbox protection for smooth navigation &amp; 3D cartography</span>
+          </div>
+          <div class="dynamics-quick-badges">
+            <span class="badge badge-info" id="velLinBadge">Active</span>
+            <span class="badge badge-info" id="velAngBadge">Active</span>
+            <span class="badge badge-running">Gearbox Ramp Protected</span>
+          </div>
+        </div>
+
+        <div class="settings-grid dynamics-grid">
+          <!-- Velocity Limits & Real-Time Monitoring Card -->
+          <div class="card dynamics-card">
+            <div class="card-header">
+              <span class="card-title">🚀 Velocity Limits &amp; Real-Time Telemetry</span>
+              <span class="badge badge-running">Live</span>
+            </div>
+            <div class="settings-card-body">
+              <!-- Linear Speed Slider -->
+              <div class="slider-group-lg">
+                <div class="slider-header-lg">
+                  <span class="slider-title">Max Linear Speed Limit:</span>
+                  <span class="slider-val-lg" id="linearValDisplay">0.22 m/s</span>
+                </div>
+                <input type="range" id="linearSlider" class="range-slider" min="0.05" max="1.0" step="0.01" value="0.22">
+                <div class="slider-ticks">
+                  <span>0.05 m/s</span>
+                  <span>1.00 m/s</span>
+                </div>
+              </div>
+
+              <div class="preset-group" style="margin-top: 14px;">
+                <span class="preset-label">Linear Presets:</span>
+                <div class="preset-buttons">
+                  <button class="btn btn-secondary btn-sm" onclick="setSpeedLimits(0.12, null)">🐢 Creep (0.12 m/s)</button>
+                  <button class="btn btn-primary btn-sm" onclick="setSpeedLimits(0.22, null)">🎯 SLAM Default (0.22 m/s)</button>
+                  <button class="btn btn-secondary btn-sm" onclick="setSpeedLimits(0.40, null)">🚶 Normal (0.40 m/s)</button>
+                  <button class="btn btn-secondary btn-sm" onclick="setSpeedLimits(0.80, null)">⚡ Fast (0.80 m/s)</button>
+                </div>
+              </div>
+
+              <!-- Angular Speed Slider -->
+              <div class="slider-group-lg" style="margin-top: 18px;">
+                <div class="slider-header-lg">
+                  <span class="slider-title">Max Angular Speed Limit:</span>
+                  <span class="slider-val-lg" id="angularValDisplay">0.35 rad/s</span>
+                </div>
+                <input type="range" id="angularSlider" class="range-slider" min="0.10" max="2.5" step="0.05" value="0.35">
+                <div class="slider-ticks">
+                  <span>0.10 rad/s</span>
+                  <span>2.50 rad/s</span>
+                </div>
+              </div>
+
+              <div class="preset-group" style="margin-top: 14px;">
+                <span class="preset-label">Angular Presets:</span>
+                <div class="preset-buttons">
+                  <button class="btn btn-secondary btn-sm" onclick="setSpeedLimits(null, 0.20)">🐢 Gentle (0.20 rad/s)</button>
+                  <button class="btn btn-primary btn-sm" onclick="setSpeedLimits(null, 0.35)">🎯 SLAM Default (0.35 rad/s)</button>
+                  <button class="btn btn-secondary btn-sm" onclick="setSpeedLimits(null, 0.70)">🔄 Standard (0.70 rad/s)</button>
+                  <button class="btn btn-secondary btn-sm" onclick="setSpeedLimits(null, 1.50)">⚡ Rapid (1.50 rad/s)</button>
+                </div>
+              </div>
+
+              <!-- Commanded vs Odom Telemetry Sub-grid -->
+              <div class="telemetry-grid" style="margin-top: 18px; padding: 12px; background: var(--bg-input); border-radius: var(--radius-sm);">
+                <div class="telem-item">
+                  <span class="telem-label">Commanded Linear (v)</span>
+                  <span class="telem-value" id="velCmdLinReadout">0.000 <small>m/s</small></span>
+                </div>
+                <div class="telem-item">
+                  <span class="telem-label">Commanded Angular (ω)</span>
+                  <span class="telem-value" id="velCmdAngReadout">0.000 <small>rad/s</small></span>
+                </div>
+                <div class="telem-item">
+                  <span class="telem-label">Odometry Linear (v_actual)</span>
+                  <span class="telem-value" id="velOdomLinReadout">0.000 <small>m/s</small></span>
+                </div>
+                <div class="telem-item">
+                  <span class="telem-label">Odometry Angular (ω_actual)</span>
+                  <span class="telem-value" id="velOdomAngReadout">0.000 <small>rad/s</small></span>
+                </div>
+              </div>
+
+              <div style="margin-top: 14px; display:flex; justify-content: flex-end;">
+                <button class="btn btn-primary btn-sm" onclick="setSlamDefaultSpeeds()">🎯 Set SLAM Mapping Defaults (0.22 m/s &amp; 0.35 rad/s)</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Acceleration & Deceleration Ramping Dynamics Card -->
+          <div class="card dynamics-card">
+            <div class="card-header">
+              <span class="card-title">⚡ Acceleration &amp; Deceleration Ramping</span>
+              <span class="badge badge-info">m/s² &amp; rad/s²</span>
+            </div>
+            <div class="settings-card-body">
+              <!-- Linear Accel & Decel -->
+              <div class="slider-group-lg">
+                <div class="slider-header-lg">
+                  <span class="slider-title">Linear Acceleration (Ramp-Up):</span>
+                  <span class="slider-val-lg" id="linearAccelDisplay">0.6 m/s²</span>
+                </div>
+                <input type="range" id="linearAccelSlider" class="range-slider" min="0.1" max="3.0" step="0.1" value="0.6">
+              </div>
+
+              <div class="slider-group-lg" style="margin-top: 14px;">
+                <div class="slider-header-lg">
+                  <span class="slider-title">Linear Deceleration (Braking / Ramp-Down):</span>
+                  <span class="slider-val-lg" id="linearDecelDisplay">1.2 m/s²</span>
+                </div>
+                <input type="range" id="linearDecelSlider" class="range-slider" min="0.1" max="5.0" step="0.1" value="1.2">
+              </div>
+
+              <!-- Angular Accel & Decel -->
+              <div class="slider-group-lg" style="margin-top: 18px;">
+                <div class="slider-header-lg">
+                  <span class="slider-title">Angular Acceleration (Turn Ramp-Up):</span>
+                  <span class="slider-val-lg" id="angularAccelDisplay">1.0 rad/s²</span>
+                </div>
+                <input type="range" id="angularAccelSlider" class="range-slider" min="0.1" max="5.0" step="0.1" value="1.0">
+              </div>
+
+              <div class="slider-group-lg" style="margin-top: 14px;">
+                <div class="slider-header-lg">
+                  <span class="slider-title">Angular Deceleration (Turn Braking):</span>
+                  <span class="slider-val-lg" id="angularDecelDisplay">2.0 rad/s²</span>
+                </div>
+                <input type="range" id="angularDecelSlider" class="range-slider" min="0.1" max="8.0" step="0.1" value="2.0">
+              </div>
+
+              <!-- Accel Profiles -->
+              <div style="margin-top: 18px;">
+                <span class="preset-label" style="display:block; margin-bottom:8px;">Acceleration Profiles:</span>
+                <div class="preset-buttons" style="display:flex; flex-direction:column; gap:8px;">
+                  <button class="btn btn-primary btn-sm" onclick="setAccelProfile('slam')">
+                    <strong>🎯 3D SLAM Mapping Default</strong> (Lin Accel: 0.6 m/s², Decel: 1.2 m/s² | Ang Accel: 1.0, Decel: 2.0)
+                  </button>
+                  <button class="btn btn-secondary btn-sm" onclick="setAccelProfile('smooth')">
+                    <strong>🕊 Smooth &amp; Gentle</strong> (Lin Accel: 0.3 m/s², Decel: 0.8 m/s² | Ang Accel: 0.5, Decel: 1.0)
+                  </button>
+                  <button class="btn btn-secondary btn-sm" onclick="setAccelProfile('agile')">
+                    <strong>⚡ Dynamic &amp; Agile</strong> (Lin Accel: 1.2 m/s², Decel: 2.5 m/s² | Ang Accel: 2.0, Decel: 4.0)
+                  </button>
+                </div>
+              </div>
+
+              <div class="accel-guide-box" style="margin-top:14px; padding:10px; background:var(--bg-input); border-radius:var(--radius-sm); font-size:11.5px; color:var(--text-muted); line-height:1.45;">
+                💡 <strong>Robotics Best Practice:</strong> Ramping linear and angular velocity prevents wheel slippage during 3D cartography, which directly protects odometry accuracy and prevents Teensy stepper driver overload.
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
     </section>
 
-    <!-- TAB 2: LIVE MAP & NAVIGATION -->
-    <section class="tab-content" id="tab-map">
+    <!-- TAB 2: 3D MAP & NAVIGATION -->
+    <section class="tab-content {% if active_tab == 'tab-map' %}active{% endif %}" id="tab-map">
       <div class="map-layout">
         <div class="map-toolbar">
           <div class="toolbar-group">
             <button class="btn btn-tool active" id="toolPan">🖐 Pan &amp; Zoom</button>
-            <button class="btn btn-tool" id="toolGoal">🎯 2D Nav Goal</button>
-            <button class="btn btn-tool" id="toolInitialPose">📍 2D Initial Pose</button>
+            <button class="btn btn-tool" id="toolGoal">🎯 Nav Goal</button>
+            <button class="btn btn-tool" id="toolInitialPose">📍 Initial Pose</button>
             <button class="btn btn-tool" id="toolWaypoint">📌 Add Waypoint</button>
+            <button class="btn btn-tool btn-tool-home" id="toolHome" title="Set Home Position on 3D Map">🏠 Set Home</button>
+          </div>
+          <!-- 3D Viewport Indicator -->
+          <div class="toolbar-group">
+            <span class="badge badge-info" style="font-size: 11px; padding: 5px 9px;">🌐 3D LiDAR &amp; Nav View</span>
+          </div>
+          <!-- Sensor Layer Toggles -->
+          <div class="toolbar-group layer-toggles-group">
+            <button class="btn btn-layer-toggle active" id="btnToggleDenseWalls" title="Toggle 3D Dense Wall Vision (Livox)">☁ 3D Dense Walls</button>
           </div>
           <div class="toolbar-group">
             <button class="btn btn-secondary" id="btnResetView">Center Robot</button>
+            <button class="btn btn-tool-action btn-go-home" id="btnGoHome" title="Navigate AMR directly to Home Station">🏠 Go Home</button>
             <button class="btn btn-secondary" id="btnSaveQuickMap">💾 Save Map</button>
           </div>
           <div class="map-status-info">
             <span id="mapResolutionDisplay">Res: 0.05m</span> &bull; 
             <span id="mapSizeDisplay">0 x 0</span> &bull;
-            <span id="mapModeDisplay">Mode: Pan</span>
+            <span id="mapModeDisplay">Mode: Pan</span> &bull;
+            <span id="frameAlignmentStatus" class="badge badge-warning">Local Frame: Unaligned</span>
           </div>
         </div>
 
         <div class="map-and-queue-layout">
-          <!-- Left: Canvas -->
+          <!-- Left: 3D Three.js WebGL Viewport -->
           <div class="canvas-viewport" id="canvasViewport">
-            <canvas id="mapCanvas"></canvas>
+            <!-- Floating Frame Alignment Badge -->
+            <div class="frame-alignment-pill" id="frameAlignmentPill">
+              <span class="pill-dot" id="alignmentDot"></span>
+              <span id="alignmentText">Local Frame (base_link): Align with 📍 Initial Pose</span>
+            </div>
+
+            <!-- 3D Three.js WebGL Container -->
+            <div id="map3dContainer" class="viewport-3d">
+              <div class="view3d-overlay-controls">
+                <button class="btn btn-secondary btn-xs" id="btn3dResetCam" title="Reset Camera">🔄 Reset Cam</button>
+                <button class="btn btn-secondary btn-xs" id="btn3dFollowRobot" title="Follow Robot">🎯 Follow Robot</button>
+                <button class="btn btn-secondary btn-xs active" id="btn3dToggleDenseCloud" title="Toggle 3D Dense Wall Vision (Livox)">☁ 3D Walls</button>
+                <button class="btn btn-secondary btn-xs active" id="btn3dToggleFloor" title="Toggle Blue Floor Points Filter">🟦 Floor: Hidden</button>
+                <button class="btn btn-secondary btn-xs" id="btn3dToggleStyle" title="Toggle Point Cloud Style: Flat Squares / Points">⏹️ Style: Flat Squares</button>
+              </div>
+              <div class="view3d-hint">
+                Left-click: Rotate 3D &bull; Right-click: Pan &bull; Scroll: Zoom &bull; Style: Flat Squares / Points (RViz)
+              </div>
+            </div>
+
             <div class="canvas-overlay-instruction" id="mapInstruction">
-              Click &amp; drag map to navigate. Select '2D Nav Goal' to send robot to waypoint.
+              3D View: Left-click: Rotate &bull; Right-click: Pan &bull; Scroll: Zoom. Select tools to set Nav Goal or Waypoints.
             </div>
           </div>
 
@@ -285,9 +507,61 @@
             <div class="waypoint-panel-body">
               <!-- Mission progress -->
               <div class="wp-progress-row" id="wpProgressRow" style="display:none;">
-                <span id="wpProgressLabel">Goal 0 / 0</span>
+                <div class="wp-progress-header">
+                  <span id="wpProgressLabel">Goal 0 / 0</span>
+                  <span id="wpLoopProgressBadge" class="badge badge-info" style="display:none;">Loop 1/1</span>
+                </div>
                 <div class="wp-progress-bar-bg">
                   <div class="wp-progress-bar-fill" id="wpProgressFill" style="width:0%"></div>
+                </div>
+                <!-- Dwell / Hold status indicator -->
+                <div id="wpDwellStatus" class="wp-dwell-status" style="display:none;">
+                  ⏳ Holding at goal: <strong id="wpDwellCount">0.0</strong>s left
+                </div>
+              </div>
+
+              <!-- Home Station Box -->
+              <div class="home-station-box">
+                <div class="home-station-header">
+                  <span class="home-title">🏠 Home Station</span>
+                  <span id="homePoseCoords" class="home-coords">Not set</span>
+                </div>
+                <div class="home-btn-group">
+                  <button type="button" class="btn btn-secondary btn-xs" id="btnSetCurrentAsHome" title="Save robot's current pose as Home">📍 Current as Home</button>
+                  <button type="button" class="btn btn-secondary btn-xs" id="btnSetMapAsHome" title="Click &amp; drag on 3D map to set Home">🗺️ Pick on Map</button>
+                  <button type="button" class="btn btn-success btn-xs" id="btnGoHomeQueue" title="Send AMR to Home immediately">🚀 Go Home</button>
+                  <button type="button" class="btn btn-secondary btn-xs" id="btnAddHomeToQueue" title="Add Home to Waypoint Queue">+ Add to Queue</button>
+                </div>
+              </div>
+
+              <!-- Loop & Hold Controls -->
+              <div class="wp-settings-box">
+                <div class="wp-setting-item">
+                  <label for="wpLoopSelect" class="wp-setting-label">🔁 Patrol / Loops:</label>
+                  <select id="wpLoopSelect" class="form-select form-select-sm">
+                    <option value="none">Single Run (No Loop)</option>
+                    <option value="count">Repeat N Times</option>
+                    <option value="infinite">Continuous Patrol (∞)</option>
+                  </select>
+                </div>
+
+                <div class="wp-setting-item" id="wpLoopCountGroup" style="display:none;">
+                  <label for="wpLoopCountInput" class="wp-setting-label">Number of Loops:</label>
+                  <input type="number" id="wpLoopCountInput" class="form-input form-input-sm" min="1" max="1000" value="2">
+                </div>
+
+                <div class="wp-setting-item">
+                  <label for="wpDwellInput" class="wp-setting-label">⏳ Hold at Each Goal:</label>
+                  <div class="dwell-input-row">
+                    <input type="number" id="wpDwellInput" class="form-input form-input-sm" min="0" max="3600" step="1" value="0">
+                    <span class="dwell-unit-tag">sec</span>
+                  </div>
+                  <div class="dwell-quick-presets">
+                    <button type="button" class="btn-dwell-tag" data-dwell="0">0s</button>
+                    <button type="button" class="btn-dwell-tag" data-dwell="3">3s</button>
+                    <button type="button" class="btn-dwell-tag" data-dwell="5">5s</button>
+                    <button type="button" class="btn-dwell-tag" data-dwell="10">10s</button>
+                  </div>
                 </div>
               </div>
 
@@ -299,6 +573,7 @@
             </div>
 
             <div class="waypoint-panel-footer">
+              <button class="btn btn-secondary btn-sm" id="btnAddCurrentPoseWp" title="Add robot's current pose to waypoint queue">📍 + Robot Pose</button>
               <button class="btn btn-primary btn-sm" id="btnStartMission" disabled>▶ Start Mission</button>
               <button class="btn btn-danger btn-sm hidden" id="btnCancelMission">✕ Cancel</button>
               <button class="btn btn-secondary btn-sm" id="btnClearWaypoints">🗑 Clear All</button>
@@ -308,46 +583,119 @@
       </div>
     </section>
 
-    <!-- TAB 3: MAPS MANAGER -->
-    <section class="tab-content" id="tab-maps-manager">
-      <div class="maps-manager-container">
-        <div class="card save-map-card">
-          <div class="card-header">
-            <span class="card-title">💾 Save Current SLAM Map</span>
+    <!-- TAB 5: MAPS MANAGER (RViz-Style Frame Viewport & Library) -->
+    <section class="tab-content {% if active_tab == 'tab-maps-manager' %}active{% endif %}" id="tab-maps-manager">
+      <div class="maps-manager-layout">
+        
+        <!-- Left: Map Management & Library -->
+        <div class="maps-manager-sidebar">
+          <div class="card save-map-card">
+            <div class="card-header">
+              <span class="card-title">💾 Save Active Map</span>
+            </div>
+            <div class="save-map-form">
+              <input type="text" id="newMapNameInput" placeholder="Enter map name (e.g. warehouse_floor1)" class="form-input" value="my_map">
+              <button class="btn btn-primary" id="btnSaveMapSubmit">Save to Disk</button>
+            </div>
+            <div class="save-status-msg" id="saveMapFeedback"></div>
           </div>
-          <div class="save-map-form">
-            <input type="text" id="newMapNameInput" placeholder="Enter map name (e.g. office_floor_1)" class="form-input">
-            <button class="btn btn-primary" id="btnSaveMapSubmit">Save Map to Disk</button>
+
+          <div class="card maps-list-card">
+            <div class="card-header">
+              <span class="card-title">🗺 Saved Map Library</span>
+              <button class="btn btn-secondary btn-sm" id="btnRefreshMaps">🔄 Refresh</button>
+            </div>
+            <div class="maps-table-wrapper">
+              <table class="maps-table">
+                <thead>
+                  <tr>
+                    <th>Map Name</th>
+                    <th>Files</th>
+                    <th>Modified</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="mapsTableBody">
+                  {% if saved_maps %}
+                    {% for m in saved_maps %}
+                    <tr>
+                      <td><strong>{{ m.name }}</strong></td>
+                      <td>
+                        <code style="font-size:11px;">{{ m.yaml_file }}</code>
+                        {% if m.has_pcd %}<span style="font-size:10px; font-weight:600; padding:2px 5px; border-radius:3px; background:rgba(59,130,246,0.2); color:#60a5fa; margin-left:3px;" title="3D Point Cloud Available">3D PCD</span>{% endif %}
+                        {% if m.has_pgm %}<span style="font-size:10px; font-weight:600; padding:2px 5px; border-radius:3px; background:rgba(34,197,94,0.2); color:#4ade80; margin-left:3px;" title="2D Nav2 Occupancy Grid">2D Nav</span>{% endif %}
+                      </td>
+                      <td style="font-size:11px; color:var(--text-muted);">{{ m.modified }}</td>
+                      <td>
+                        <div style="display:flex; gap:6px;">
+                          <button class="btn btn-primary btn-xs" onclick="previewSavedMap('{{ m.name }}')" title="Preview map in RViz frame">👁 Preview</button>
+                          <button class="btn btn-secondary btn-xs" onclick="selectMapForNav('{{ m.path }}')" title="Select for Nav2 Navigation">Use Nav</button>
+                          <button class="btn btn-danger btn-xs" onclick="deleteMap('{{ m.name }}')" title="Delete map and associated files">🗑 Delete</button>
+                        </div>
+                      </td>
+                    </tr>
+                    {% endfor %}
+                  {% else %}
+                    <tr><td colspan="4" style="text-align:center; padding:15px; color:var(--text-muted);">No saved maps found in maps/ directory.</td></tr>
+                  {% endif %}
+                </tbody>
+              </table>
+            </div>
           </div>
-          <div class="save-status-msg" id="saveMapFeedback"></div>
         </div>
 
-        <div class="card maps-list-card">
-          <div class="card-header">
-            <span class="card-title">🗺 Saved Map Library</span>
-            <button class="btn btn-secondary" id="btnRefreshMaps">🔄 Refresh</button>
-          </div>
-          <div class="maps-table-wrapper">
-            <table class="maps-table">
-              <thead>
-                <tr>
-                  <th>Map Name</th>
-                  <th>Files</th>
-                  <th>Last Modified</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody id="mapsTableBody">
-                <tr><td colspan="4">Loading maps...</td></tr>
-              </tbody>
-            </table>
+        <!-- Right: RViz-Style Map Frame Viewport -->
+        <div class="maps-manager-main">
+          <div class="card rviz-frame-card">
+            <div class="card-header rviz-frame-header">
+              <div class="rviz-frame-title-group">
+                <span class="rviz-logo">📐</span>
+                <span class="card-title">RViz Map Frame Viewport</span>
+                <span class="badge badge-info" id="rvizFixedFrameBadge">Fixed Frame: map</span>
+                <span class="badge" id="rvizStatusBadge">Status: Ready</span>
+              </div>
+              <div class="rviz-frame-actions">
+                <button class="btn btn-secondary btn-xs" id="btnRvizZoomIn" title="Zoom In">➕</button>
+                <button class="btn btn-secondary btn-xs" id="btnRvizZoomOut" title="Zoom Out">➖</button>
+                <button class="btn btn-secondary btn-xs" id="btnRvizReset" title="Fit Map">⛶ Fit Map</button>
+                <button class="btn btn-secondary btn-xs" id="btnRvizCenterRobot" title="Center on Robot">🤖 Robot</button>
+                <button class="btn btn-danger btn-xs" id="btnRvizClear" title="Clear Map Display">✕ Clear</button>
+              </div>
+            </div>
+
+            <!-- Viewport Container with Canvas & RViz HUD -->
+            <div class="rviz-viewport-container" id="rvizViewportContainer">
+              <canvas id="rvizFrameCanvas"></canvas>
+              
+              <!-- RViz Overlay HUD -->
+              <div class="rviz-hud-top-left">
+                <div class="rviz-hud-item"><span class="hud-key">Display:</span> <span class="hud-val" id="rvizActiveMapName">None</span></div>
+                <div class="rviz-hud-item"><span class="hud-key">Resolution:</span> <span class="hud-val" id="rvizResDisplay">--</span></div>
+                <div class="rviz-hud-item"><span class="hud-key">Size:</span> <span class="hud-val" id="rvizSizeDisplay">--</span></div>
+              </div>
+
+              <div class="rviz-hud-bottom-right">
+                <div class="rviz-triad-legend">
+                  <span class="triad-x">■ X (Forward)</span>
+                  <span class="triad-y">■ Y (Left)</span>
+                </div>
+              </div>
+
+              <!-- Empty state / Standby placeholder -->
+              <div class="rviz-empty-overlay" id="rvizEmptyOverlay">
+                <div class="rviz-empty-icon">🗺️</div>
+                <div class="rviz-empty-title">No Map Loaded</div>
+                <div class="rviz-empty-desc">Start 3D SLAM Mapping or Navigation to view live map, or click <strong>Preview</strong> on any saved map.</div>
+              </div>
+            </div>
           </div>
         </div>
+
       </div>
     </section>
 
-    <!-- TAB 4: PROCESS LOGS -->
-    <section class="tab-content" id="tab-logs">
+    <!-- TAB 6: PROCESS LOGS -->
+    <section class="tab-content {% if active_tab == 'tab-logs' %}active{% endif %}" id="tab-logs">
       <div class="logs-container">
         <div class="logs-toolbar">
           <div class="log-process-tabs" id="logTabs">
@@ -371,47 +719,117 @@
       </div>
     </section>
 
-    <!-- TAB 5: NETWORK & STATIC IP -->
-    <section class="tab-content" id="tab-network">
+    <!-- TAB: WI-FI & NETWORK SETUP -->
+    <section class="tab-content {% if active_tab == 'tab-wifi' %}active{% endif %}" id="tab-wifi">
       <div class="network-container">
-        
+
+        <!-- Network & Hotspot Status Card -->
         <div class="card">
           <div class="card-header">
-            <span class="card-title">🌐 Detected Network Interfaces &amp; URL</span>
+            <span class="card-title">📶 Wi-Fi &amp; Network Status</span>
+            <span class="badge" id="wifiStatusBadge">CHECKING...</span>
           </div>
-          <div class="network-details" id="networkDetails">
-            <p>Loading network status...</p>
+          <div class="telemetry-grid" style="padding: 16px;">
+            <div class="telem-item">
+              <span class="telem-label">Connection Mode</span>
+              <span class="telem-value" id="wifiModeDisplay">--</span>
+            </div>
+            <div class="telem-item">
+              <span class="telem-label">Active SSID</span>
+              <span class="telem-value" id="wifiSsidDisplay">--</span>
+            </div>
+            <div class="telem-item">
+              <span class="telem-label">Robot IP Address</span>
+              <span class="telem-value" id="wifiIpDisplay">--</span>
+            </div>
+            <div class="telem-item">
+              <span class="telem-label">mDNS Hostname</span>
+              <span class="telem-value" id="wifiMdnsDisplay">gyrotronix.local</span>
+            </div>
+          </div>
+          <div style="padding: 0 16px 16px; display: flex; gap: 10px; flex-wrap: wrap;">
+            <button class="btn btn-secondary" id="btnWifiRefreshStatus">🔄 Refresh Status</button>
+            <button class="btn btn-warning" id="btnToggleHotspot">📡 Start Hotspot (HULC1.0-AMR)</button>
+            <button class="btn btn-primary" id="btnConnectDefaultWifi">🌐 Reconnect Router Wi-Fi</button>
           </div>
         </div>
 
+        <!-- Available Web GUI Access URLs Card -->
         <div class="card">
           <div class="card-header">
-            <span class="card-title">⚙️ How to Configure Static IP on your Robot</span>
+            <span class="card-title">🔗 Web GUI URLs (Connect from Laptop / Phone)</span>
           </div>
-          <div class="guide-content">
-            <p>You can connect to this Web GUI using any browser by typing the URL:</p>
-            <pre class="code-box">http://&lt;ROBOT_STATIC_IP&gt;:{{ port }}</pre>
+          <div style="padding: 16px;">
+            <p style="font-size: 13px; color: var(--text-secondary); margin-bottom: 12px;">
+              You can connect any phone, tablet, or laptop on the same network to this dashboard using either URL below:
+            </p>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px;">
+              <div style="background: rgba(255,255,255,0.03); border: 1px solid var(--border-color); border-radius: 8px; padding: 12px;">
+                <div style="font-size: 12px; font-weight: 600; color: #3b82f6; margin-bottom: 6px;">UNIVERSAL LOCAL URL (mDNS)</div>
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                  <code style="font-size: 14px; color: var(--text-primary);" id="cardMdnsUrl">http://gyrotronix.local:5000</code>
+                  <button class="btn btn-secondary btn-xs" id="btnCopyMdnsUrl">📋 Copy</button>
+                </div>
+                <div style="font-size: 11px; color: var(--text-secondary); margin-top: 6px;">Works without typing IP addresses! (Recommended)</div>
+              </div>
 
-            <h4>Method 1: Using the provided one-command script</h4>
-            <p>We created a dedicated static IP configuration script in <code>amr_ws/scripts/set_static_ip.sh</code>:</p>
-            <pre class="code-box">cd ~/amr_ws
-sudo bash scripts/set_static_ip.sh</pre>
-            <p>Follow the interactive prompts to set your desired static IP, gateway, and DNS.</p>
+              <div style="background: rgba(255,255,255,0.03); border: 1px solid var(--border-color); border-radius: 8px; padding: 12px;">
+                <div style="font-size: 12px; font-weight: 600; color: var(--accent-cyan); margin-bottom: 6px;">DIRECT IP ADDRESS URL</div>
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                  <code style="font-size: 14px; color: var(--text-primary);" id="cardDirectIpUrl">http://192.168.31.200:5000</code>
+                  <button class="btn btn-secondary btn-xs" id="btnCopyDirectIpUrl">📋 Copy</button>
+                </div>
+                <div style="font-size: 11px; color: var(--text-secondary); margin-top: 6px;">Direct IP over Wi-Fi, Hotspot, or LAN.</div>
+              </div>
+            </div>
+          </div>
+        </div>
 
-            <h4>Method 2: Using NetworkManager CLI (nmcli)</h4>
-            <p>To configure your active Wi-Fi or Ethernet connection to a static IP manually:</p>
-            <pre class="code-box"># 1. Identify your connection name:
-nmcli connection show
+        <!-- Available Wi-Fi Networks (Scan & Connect) Card -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">🔍 Scan &amp; Connect to a Wi-Fi Network</span>
+            <button class="btn btn-secondary btn-xs" id="btnWifiScan">🔎 Scan Networks</button>
+          </div>
+          <div style="padding: 16px;">
+            <div id="wifiScanLoading" style="display: none; padding: 12px; text-align: center; color: var(--accent-cyan);">
+              ⏳ Scanning for available Wi-Fi networks...
+            </div>
+            <div id="wifiNetworkList" style="display: flex; flex-direction: column; gap: 8px; max-height: 280px; overflow-y: auto; margin-bottom: 16px;">
+              <div style="color: var(--text-secondary); font-size: 13px;">Click "Scan Networks" to search for nearby Wi-Fi.</div>
+            </div>
 
-# 2. Assign static IP, gateway, and DNS (Example: IP 192.168.31.200):
-sudo nmcli connection modify "&lt;CONNECTION_NAME&gt;" \
-    ipv4.addresses 192.168.31.200/24 \
-    ipv4.gateway 192.168.31.1 \
-    ipv4.dns "8.8.8.8,1.1.1.1" \
-    ipv4.method manual
+            <!-- Connect Form -->
+            <div style="background: rgba(255,255,255,0.02); border: 1px solid var(--border-color); border-radius: 8px; padding: 14px;">
+              <h4 style="margin: 0 0 10px 0; font-size: 13px; color: var(--text-primary);">Connect Selected Wi-Fi</h4>
+              <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                <input type="text" id="wifiSsidInput" placeholder="Wi-Fi SSID / Network Name" style="flex: 1; min-width: 180px; padding: 8px 12px; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); border-radius: 6px; color: #fff; font-size: 13px;">
+                <div style="display: flex; flex: 1; min-width: 180px; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); border-radius: 6px; align-items: center;">
+                  <input type="password" id="wifiPasswordInput" placeholder="Password (leave blank if open)" style="flex: 1; padding: 8px 12px; background: transparent; border: none; color: #fff; font-size: 13px; outline: none;">
+                  <button type="button" class="btn-toggle-pwd" style="padding: 0 10px; background: none; border: none; color: var(--text-muted); cursor: pointer;" title="Show/Hide Password" onclick="window.toggleFieldPassword('wifiPasswordInput', this)">👁</button>
+                </div>
+                <button class="btn btn-primary" id="btnWifiConnect" style="min-width: 120px;">⚡ Connect</button>
+              </div>
+              <div style="font-size: 11px; color: var(--text-secondary); margin-top: 8px;">
+                ⚠️ Note: If switching networks, your browser session will disconnect. Reconnect your laptop/phone to the new Wi-Fi and open <code>http://gyrotronix.local:5000</code>.
+              </div>
+            </div>
+          </div>
+        </div>
 
-# 3. Apply changes:
-sudo nmcli connection up "&lt;CONNECTION_NAME&gt;"</pre>
+        <!-- Saved Wi-Fi Networks Card (Manage / Forget) -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">💾 Saved Known Networks (Forget / Remove)</span>
+            <button class="btn btn-secondary btn-xs" id="btnWifiRefreshSaved">🔄 Refresh Saved</button>
+          </div>
+          <div style="padding: 16px;">
+            <p style="font-size: 13px; color: var(--text-secondary); margin-bottom: 12px;">
+              Manage networks saved on this robot. You can remove old Wi-Fi routers. The Hotspot is permanently protected and cannot be deleted.
+            </p>
+            <div id="wifiSavedList" style="display: flex; flex-direction: column; gap: 8px;">
+              <div style="color: var(--text-secondary); font-size: 13px;">Loading saved networks...</div>
+            </div>
           </div>
         </div>
 
@@ -419,7 +837,7 @@ sudo nmcli connection up "&lt;CONNECTION_NAME&gt;"</pre>
     </section>
 
     <!-- TAB 6: OTA SOFTWARE UPDATE -->
-    <section class="tab-content" id="tab-ota">
+    <section class="tab-content {% if active_tab == 'tab-ota' %}active{% endif %}" id="tab-ota">
       <div class="network-container">
         
         <!-- Current Version & Update Status Card -->
@@ -507,11 +925,443 @@ git remote set-url origin git@github.com:YOUR_USERNAME/amr_ws.git</pre>
       </div>
     </section>
 
+    <!-- TAB 7: GPS OUTDOOR MAP -->
+    <section class="tab-content {% if active_tab == 'tab-gps-map' %}active{% endif %}" id="tab-gps-map">
+      <div class="gps-map-container">
+        <div class="card" style="height:100%;">
+          <div class="card-header">
+            <span class="card-title">🛰 GPS Outdoor Position (OpenStreetMap)</span>
+            <div style="display:flex;align-items:center;gap:12px;">
+              <span class="badge" id="gpsMapFixBadge">No Signal</span>
+              <span style="font-size:12px;color:var(--text-secondary);" id="gpsMapCoords">Lat: -- | Lon: --</span>
+            </div>
+          </div>
+          <div id="gpsLeafletMap" style="width:100%;height:calc(100vh - 160px);border-radius:0 0 8px 8px;"></div>
+        </div>
+      </div>
+    </section>
+
   </main>
+
+  <!-- ============================================================
+       EMERGENCY STOP WARNING OVERLAY
+       The only warning shown when the Emergency Stop button is pressed.
+  ============================================================ -->
+  <div id="estopWarning">
+    <div class="estop-warning-header">
+      <span class="estop-warning-icon">🛑</span>
+      <span id="estopWarningTitle">THE EMERGENCY STOP IS PRESSED</span>
+    </div>
+    <div class="estop-warning-body">
+      <div class="estop-cause-row">
+        <span id="estopCauseText">The Emergency Stop button is currently <strong>pressed / active</strong>.</span>
+      </div>
+      <div class="estop-cause-row">
+        <span>⚡ <strong>Motor power is cut off.</strong> The robot cannot move until released.</span>
+      </div>
+      <div class="estop-cause-row estop-action-row">
+        <span id="estopActionText">🔓 <strong>Release Action:</strong> Turn/release the physical E-Stop mushroom button clockwise, or click Release E-Stop below.</span>
+      </div>
+    </div>
+    <div class="alarm-warning-footer">
+      <button class="btn-alarm-dismiss" id="btnEstopDismiss" title="Hide warning (E-Stop still active)">✕ Dismiss</button>
+      <button class="btn-alarm-resume" id="btnEstopRelease" style="background:#28a745;color:#fff;border-color:#28a745;" title="Clear Software Emergency Stop">🔓 Release E-Stop</button>
+      <span class="alarm-active-badge" style="background: rgba(255,120,0,0.3);">🛑 Motors Stopped</span>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       LOGIN AUTHENTICATION MODAL
+  ============================================================ -->
+  <div id="loginModal" class="login-modal-overlay">
+    <div class="login-card" style="position: relative;">
+      <div class="login-header">
+        <div class="login-logo-circle">
+          <span class="login-robot-icon">🤖</span>
+        </div>
+        <h2 class="login-title">AMR HULC 1.0</h2>
+        <p class="login-subtitle">Autonomous Mobile Robot Control Station</p>
+      </div>
+      <form id="loginForm" class="login-form" autocomplete="off" action="javascript:void(0);" onsubmit="window.doLogin(); return false;">
+        <div class="login-input-group">
+          <label for="loginId" class="login-label">Operator ID</label>
+          <div class="login-input-wrapper">
+            <span class="login-input-icon">👤</span>
+            <input type="text" id="loginId" class="login-input" value="HULC1.0" placeholder="Enter Operator ID" autocomplete="off">
+          </div>
+        </div>
+        <div class="login-input-group">
+          <label for="loginPassword" class="login-label">Password</label>
+          <div class="login-input-wrapper">
+            <span class="login-input-icon">🔒</span>
+            <input type="password" id="loginPassword" class="login-input" value="" placeholder="Enter Password" autocomplete="new-password">
+            <button type="button" id="btnTogglePassword" class="btn-toggle-pwd" title="Show/Hide Password" onclick="window.toggleLoginPassword()">👁</button>
+          </div>
+        </div>
+        <div id="loginError" class="login-error-msg" style="display:none;"></div>
+        <button type="button" id="btnLoginSubmit" class="btn-login-submit" onclick="window.doLogin()">
+          <span>🔓 Sign In &amp; Access System</span>
+        </button>
+        <div style="margin-top: 14px; display: flex; justify-content: center; align-items: center;">
+          <button type="button" id="btnForgotChangePwd" onclick="window.openChangePasswordModal()" style="background: none; border: none; color: #38bdf8; font-size: 0.88rem; cursor: pointer; text-decoration: underline; font-weight: 500; padding: 4px 8px;">
+            🔑 Change Password
+          </button>
+        </div>
+      </form>
+      <div class="login-footer">
+        <span>Restricted Access &bull; HULC 1.0 AMR Navigation</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       CHANGE PASSWORD MODAL
+  ============================================================ -->
+  <div id="changePasswordModal" class="login-modal-overlay hidden" style="display: none; z-index: 1000050;">
+    <div class="login-card" style="position: relative; max-width: 440px;">
+      <button type="button" id="btnCloseChangePwd" onclick="window.closeChangePasswordModal()" title="Close" style="position: absolute; top: 12px; right: 16px; background: none; border: none; color: #94a3b8; font-size: 1.6rem; cursor: pointer; line-height: 1;">&times;</button>
+      <div class="login-header">
+        <div class="login-logo-circle" style="border-color: #38bdf8;">
+          <span class="login-robot-icon">🔑</span>
+        </div>
+        <h2 class="login-title">Change Password</h2>
+        <p class="login-subtitle">Update your Operator Security Password</p>
+      </div>
+      <form id="changePasswordForm" class="login-form" autocomplete="off" action="javascript:void(0);" onsubmit="window.doChangePassword(); return false;">
+        <div class="login-input-group">
+          <label for="currentPassword" class="login-label">Current Password</label>
+          <div class="login-input-wrapper">
+            <span class="login-input-icon">🔒</span>
+            <input type="password" id="currentPassword" class="login-input" placeholder="Enter current password" required autocomplete="off">
+            <button type="button" class="btn-toggle-pwd" title="Show/Hide Password" onclick="window.toggleFieldPassword('currentPassword', this)">👁</button>
+          </div>
+        </div>
+        <div class="login-input-group">
+          <label for="newPassword" class="login-label">New Password</label>
+          <div class="login-input-wrapper">
+            <span class="login-input-icon">✨</span>
+            <input type="password" id="newPassword" class="login-input" placeholder="Enter new password (min 4 chars)" required autocomplete="off">
+            <button type="button" class="btn-toggle-pwd" title="Show/Hide Password" onclick="window.toggleFieldPassword('newPassword', this)">👁</button>
+          </div>
+        </div>
+        <div class="login-input-group">
+          <label for="confirmNewPassword" class="login-label">Confirm New Password</label>
+          <div class="login-input-wrapper">
+            <span class="login-input-icon">✅</span>
+            <input type="password" id="confirmNewPassword" class="login-input" placeholder="Re-enter new password" required autocomplete="off">
+            <button type="button" class="btn-toggle-pwd" title="Show/Hide Password" onclick="window.toggleFieldPassword('confirmNewPassword', this)">👁</button>
+          </div>
+        </div>
+        <div id="changePwdError" class="login-error-msg" style="display:none;"></div>
+        <div id="changePwdSuccess" style="display:none; color:#4ade80; background:rgba(34,197,94,0.15); border:1px solid rgba(34,197,94,0.3); padding:8px 12px; border-radius:6px; font-size:0.85rem; margin-bottom:12px;"></div>
+        <div style="display: flex; gap: 10px; margin-top: 6px;">
+          <button type="button" id="btnCancelChangePwd" onclick="window.closeChangePasswordModal()" class="btn btn-secondary" style="flex: 1; padding: 10px; font-weight: 600;">Cancel</button>
+          <button type="button" id="btnSubmitChangePwd" onclick="window.doChangePassword()" class="btn-login-submit" style="flex: 2; margin-top: 0;">
+            <span>💾 Save Password</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <!-- Notification Toast -->
   <div class="toast" id="toast"></div>
 
-  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+  <!-- Dedicated Uncached Direct Authentication Controller -->
+  <script>
+    (function() {
+      var isAuth = false;
+      try {
+        var urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.get('logout') === '1' || urlParams.get('login') === '1') {
+          sessionStorage.removeItem('hulc_session_token');
+          sessionStorage.removeItem('hulc_authenticated');
+          localStorage.removeItem('hulc_authenticated');
+        }
+        isAuth = (sessionStorage.getItem('hulc_session_token') === 'true');
+      } catch (e) {}
+
+      var mLogin = document.getElementById('loginModal');
+      var userPill = document.getElementById('userPill');
+      var badge = document.getElementById('userDisplayBadge');
+
+      if (isAuth) {
+        if (mLogin) {
+          mLogin.classList.add('hidden');
+          mLogin.style.setProperty('display', 'none', 'important');
+        }
+        if (userPill) userPill.style.display = 'flex';
+        var u = sessionStorage.getItem('hulc_user') || localStorage.getItem('hulc_user') || 'HULC1.0';
+        if (badge) badge.textContent = '👤 ' + u;
+      } else {
+        if (mLogin) {
+          mLogin.classList.remove('hidden');
+          mLogin.style.removeProperty('display');
+          mLogin.style.setProperty('display', 'flex', 'important');
+        }
+        if (userPill) userPill.style.display = 'none';
+      }
+
+      window.doLogout = function() {
+        try {
+          sessionStorage.removeItem('hulc_session_token');
+          sessionStorage.removeItem('hulc_authenticated');
+          sessionStorage.removeItem('hulc_user');
+          localStorage.removeItem('hulc_authenticated');
+          localStorage.removeItem('hulc_user');
+        } catch(e) {}
+        var m = document.getElementById('loginModal');
+        if (m) {
+          m.classList.remove('hidden');
+          m.style.removeProperty('display');
+          m.style.setProperty('display', 'flex', 'important');
+        }
+        var p = document.getElementById('userPill');
+        if (p) p.style.display = 'none';
+        var pwd = document.getElementById('loginPassword');
+        if (pwd) pwd.value = '';
+        var err = document.getElementById('loginError');
+        if (err) err.style.display = 'none';
+        var cam = document.getElementById('cameraStream');
+        if (cam) cam.src = '';
+        if (typeof showToast === 'function') {
+          showToast('🔒 Logged out of HULC 1.0 Control Station.', 2500);
+        }
+      };
+
+      window.toggleFieldPassword = function(fieldId, btn) {
+        var inp = document.getElementById(fieldId);
+        if (!inp) return;
+        if (inp.type === 'password') {
+          inp.type = 'text';
+          if (btn) btn.textContent = '🙈';
+        } else {
+          inp.type = 'password';
+          if (btn) btn.textContent = '👁';
+        }
+      };
+
+      window.toggleLoginPassword = function() {
+        window.toggleFieldPassword('loginPassword', document.getElementById('btnTogglePassword'));
+      };
+
+      window.doLogin = function() {
+        var idInp = document.getElementById('loginId');
+        var pwdInp = document.getElementById('loginPassword');
+        var errEl = document.getElementById('loginError');
+        var btnSubmit = document.getElementById('btnLoginSubmit');
+
+        var idVal = idInp ? idInp.value.trim() : '';
+        var pwdVal = pwdInp ? pwdInp.value.trim() : '';
+
+        if (!pwdVal) {
+          if (errEl) {
+            errEl.textContent = '❌ Please enter Password.';
+            errEl.style.display = 'block';
+          }
+          if (pwdInp) pwdInp.focus();
+          return false;
+        }
+
+        var finalId = idVal || 'HULC1.0';
+        if (btnSubmit) { btnSubmit.disabled = true; btnSubmit.textContent = 'Verifying...'; }
+        if (errEl) errEl.style.display = 'none';
+
+        fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: finalId, password: pwdVal })
+        })
+          .then(function(r) { return r.json().then(function(data) { return { ok: r.ok, data: data }; }); })
+          .then(function(res) {
+            if (btnSubmit) { btnSubmit.disabled = false; btnSubmit.innerHTML = '<span>🔓 Sign In &amp; Access System</span>'; }
+            if (res.ok && res.data.success) {
+              try {
+                sessionStorage.setItem('hulc_session_token', 'true');
+                sessionStorage.setItem('hulc_authenticated', 'true');
+                sessionStorage.setItem('hulc_user', finalId);
+                localStorage.setItem('hulc_authenticated', 'true');
+                localStorage.setItem('hulc_user', finalId);
+              } catch (_) {}
+
+              var m = document.getElementById('loginModal');
+              if (m) {
+                m.classList.add('hidden');
+                m.style.setProperty('display', 'none', 'important');
+              }
+              var pill = document.getElementById('userPill');
+              if (pill) pill.style.display = 'flex';
+              var b = document.getElementById('userDisplayBadge');
+              if (b) b.textContent = '👤 ' + finalId;
+
+              var cam = document.getElementById('cameraStream');
+              if (cam && (!cam.src || !cam.src.includes('/video_feed'))) {
+                cam.src = '/video_feed';
+              }
+              if (typeof showToast === 'function') {
+                showToast('✅ Welcome Operator (' + finalId + ') to HULC 1.0!', 3000);
+              }
+            } else {
+              if (errEl) {
+                errEl.textContent = '❌ ' + (res.data.message || 'Invalid Password!');
+                errEl.style.display = 'block';
+              }
+            }
+          })
+          .catch(function(err) {
+            if (btnSubmit) { btnSubmit.disabled = false; btnSubmit.innerHTML = '<span>🔓 Sign In &amp; Access System</span>'; }
+            if (errEl) {
+              errEl.textContent = '❌ Connection failed. Check server status.';
+              errEl.style.display = 'block';
+            }
+          });
+
+        return false;
+      };
+
+      window.openChangePasswordModal = function() {
+        var m = document.getElementById('changePasswordModal');
+        if (m) {
+          m.classList.remove('hidden');
+          m.style.setProperty('display', 'flex', 'important');
+          m.style.setProperty('opacity', '1', 'important');
+          m.style.setProperty('visibility', 'visible', 'important');
+          m.style.setProperty('pointer-events', 'auto', 'important');
+          m.style.setProperty('z-index', '1000050', 'important');
+        }
+        var c = document.getElementById('currentPassword');
+        var n = document.getElementById('newPassword');
+        var cf = document.getElementById('confirmNewPassword');
+        var err = document.getElementById('changePwdError');
+        var succ = document.getElementById('changePwdSuccess');
+        if (c) c.value = '';
+        if (n) n.value = '';
+        if (cf) cf.value = '';
+        if (err) err.style.display = 'none';
+        if (succ) succ.style.display = 'none';
+        setTimeout(function() { if (c) c.focus(); }, 120);
+      };
+
+      window.closeChangePasswordModal = function() {
+        var m = document.getElementById('changePasswordModal');
+        if (m) {
+          m.classList.add('hidden');
+          m.style.setProperty('display', 'none', 'important');
+          m.style.setProperty('opacity', '0', 'important');
+          m.style.setProperty('visibility', 'hidden', 'important');
+          m.style.setProperty('pointer-events', 'none', 'important');
+        }
+        var isAuthNow = false;
+        try { isAuthNow = (localStorage.getItem('hulc_authenticated') === 'true'); } catch(e) {}
+        if (!isAuthNow) {
+          var mLog = document.getElementById('loginModal');
+          if (mLog) {
+            mLog.classList.remove('hidden');
+            mLog.style.setProperty('display', 'flex', 'important');
+          }
+        }
+      };
+
+      window.doChangePassword = function() {
+        var c = document.getElementById('currentPassword');
+        var n = document.getElementById('newPassword');
+        var cf = document.getElementById('confirmNewPassword');
+        var err = document.getElementById('changePwdError');
+        var succ = document.getElementById('changePwdSuccess');
+        var btn = document.getElementById('btnSubmitChangePwd');
+
+        var cVal = c ? c.value.trim() : '';
+        var nVal = n ? n.value.trim() : '';
+        var cfVal = cf ? cf.value.trim() : '';
+
+        if (err) err.style.display = 'none';
+        if (succ) succ.style.display = 'none';
+
+        if (!cVal) {
+          if (err) { err.textContent = '❌ Current password is required.'; err.style.display = 'block'; }
+          return false;
+        }
+        if (nVal.length < 4) {
+          if (err) { err.textContent = '❌ New password must be at least 4 characters.'; err.style.display = 'block'; }
+          return false;
+        }
+        if (nVal !== cfVal) {
+          if (err) { err.textContent = '❌ New password and confirmation do not match.'; err.style.display = 'block'; }
+          return false;
+        }
+
+        if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+
+        fetch('/api/auth/change_password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ current_password: cVal, new_password: nVal, confirm_password: cfVal })
+        })
+          .then(function(r) { return r.json().then(function(data) { return { ok: r.ok, data: data }; }); })
+          .then(function(res) {
+            if (btn) { btn.disabled = false; btn.innerHTML = '<span>💾 Save Password</span>'; }
+            if (res.ok && res.data.success) {
+              if (succ) {
+                succ.textContent = '✅ ' + (res.data.message || 'Password successfully updated!');
+                succ.style.display = 'block';
+              }
+              setTimeout(function() {
+                window.closeChangePasswordModal();
+              }, 1500);
+            } else {
+              if (err) {
+                err.textContent = '❌ ' + (res.data.message || 'Failed to update password.');
+                err.style.display = 'block';
+              }
+            }
+          })
+          .catch(function() {
+            if (btn) { btn.disabled = false; btn.innerHTML = '<span>💾 Save Password</span>'; }
+            if (err) {
+              err.textContent = '❌ Server connection failed.';
+              err.style.display = 'block';
+            }
+          });
+
+        return false;
+      };
+
+      // Enter key bindings
+      document.addEventListener('DOMContentLoaded', function() {
+        var pwdInp = document.getElementById('loginPassword');
+        if (pwdInp) {
+          pwdInp.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              window.doLogin();
+            }
+          });
+        }
+        var cfInp = document.getElementById('confirmNewPassword');
+        if (cfInp) {
+          cfInp.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              window.doChangePassword();
+            }
+          });
+        }
+        var btnOpenChange = document.getElementById('btnOpenChangePwd');
+        if (btnOpenChange) {
+          btnOpenChange.addEventListener('click', function(e) {
+            e.preventDefault();
+            window.openChangePasswordModal();
+          });
+        }
+      });
+    })();
+  </script>
+
+  <!-- 3D WebGL Visualization & Mapping Libraries (Three.js, OrbitControls & Local Leaflet) -->
+  <script src="{{ url_for('static', filename='js/vendor/leaflet/leaflet.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/vendor/three.min.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/vendor/OrbitControls.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/view3d.js') }}?v={{ cache_id }}"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}?v={{ cache_id }}"></script>
 </body>
 </html>

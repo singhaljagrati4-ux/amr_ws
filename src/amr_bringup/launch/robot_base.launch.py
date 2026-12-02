@@ -1,8 +1,9 @@
 import os
+import sys
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
-from launch.conditions import IfCondition
+from launch.conditions import IfCondition, UnlessCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
@@ -44,9 +45,10 @@ def generate_launch_description():
     declare_publish_tf = DeclareLaunchArgument('publish_tf', default_value='auto', description='Publish TF from wheel odometry (auto, true, or false)')
     declare_wheel_radius = DeclareLaunchArgument('wheel_radius', default_value='0.07547', description='Calibrated rolling wheel radius in meters')
     declare_track_width = DeclareLaunchArgument('track_width', default_value='0.30', description='Physical track width in meters (30 cm)')
-    declare_skid_factor = DeclareLaunchArgument('skid_factor', default_value='1.40', description='Calibrated skid-steer scrub multiplier for exact turning angles')
+    declare_skid_factor = DeclareLaunchArgument('skid_factor', default_value='2.80', description='Calibrated skid-steer scrub multiplier: doubled because robot was turning 50% of expected angle')
     declare_use_witmotion = DeclareLaunchArgument('use_witmotion', default_value='true', description='Launch Witmotion IMU driver')
     declare_use_livox = DeclareLaunchArgument('use_livox', default_value='true', description='Launch Livox Mid-360 LiDAR driver')
+    declare_xfer_format = DeclareLaunchArgument('xfer_format', default_value='auto', description='Livox transfer format: auto (0 for Nav2, 1 if use_fast_lio), 0 (PointCloud2 for Navigation & 2D SLAM), 1 (CustomMsg for FAST-LIO 3D SLAM)')
     declare_use_gps = DeclareLaunchArgument('use_gps', default_value='false', description='Launch GPS driver (default false for indoor use; set true outdoor)')
     declare_use_camera = DeclareLaunchArgument('use_camera', default_value='true', description='Launch RealSense Camera')
     declare_use_fast_lio = DeclareLaunchArgument('use_fast_lio', default_value='false', description='Launch FAST-LIO2 SLAM odometry')
@@ -70,7 +72,8 @@ def generate_launch_description():
         executable='joint_state_publisher',
         name='joint_state_publisher',
         output='screen',
-        parameters=[{'use_sim_time': use_sim_time}]
+        parameters=[{'use_sim_time': use_sim_time}],
+        condition=UnlessCondition(use_hardware)
     )
 
     # 2. Hardware: Arduino Motor Bridge & Wheel Odometry (Auto-resolves TF conflict if EKF/FAST-LIO is active)
@@ -84,6 +87,7 @@ def generate_launch_description():
         user_pub_tf = context.launch_configurations.get('publish_tf', 'auto').lower()
 
         if user_pub_tf == 'auto':
+            # Disable wheel odometry TF if localization (EKF) or FAST-LIO publishes odom -> base_footprint TF
             effective_pub_tf = 'false' if (use_loc_val or use_fast_val) else 'true'
         else:
             effective_pub_tf = user_pub_tf
@@ -117,9 +121,12 @@ def generate_launch_description():
             return []
 
         use_fast_lio_val = context.launch_configurations.get('use_fast_lio', 'false').lower() in ('true', '1')
-        # If fast_lio is running, use custom format 1; otherwise format 0 (PointCloud2) for direct 2D SLAM
-        xfer_format = 1 if use_fast_lio_val else 0
-        input_cloud = '/cloud_registered' if use_fast_lio_val else '/livox/lidar'
+        xfer_format_str = context.launch_configurations.get('xfer_format', 'auto').strip()
+        # Format: 0 = PointCloud2 (for Nav2 & 2D SLAM), 1 = CustomMsg (for FAST-LIO 3D SLAM)
+        if xfer_format_str == 'auto':
+            xfer_format = 1
+        else:
+            xfer_format = int(xfer_format_str)
         user_config_path = os.path.join(pkg_livox, 'config', 'MID360_config.json')
 
         livox_driver = Node(
@@ -139,15 +146,28 @@ def generate_launch_description():
             }]
         )
 
+        livox_pc2_converter = Node(
+            package='fast_lio',
+            executable='livox_to_pc2_node',
+            name='livox_to_pointcloud2',
+            output='screen',
+            parameters=[{
+                'input_topic': '/livox/lidar',
+                'output_topic': '/livox/lidar_pc2',
+                'target_frame': 'livox_frame'
+            }]
+        )
+
+        # Convert PointCloud2 to 2D LaserScan: uses /livox/lidar_pc2 so /scan is always active for AMCL & Nav2
         laserscan_converter = IncludeLaunchDescription(
             PythonLaunchDescriptionSource(os.path.join(pkg_navigation, 'launch', 'laserscan_converter.launch.py')),
             launch_arguments={
                 'target_frame': 'base_footprint',
-                'input_cloud': input_cloud
+                'input_cloud': '/livox/lidar_pc2'
             }.items()
         )
 
-        return [livox_driver, laserscan_converter]
+        return [livox_driver, livox_pc2_converter, laserscan_converter]
 
     livox_opaque = OpaqueFunction(function=setup_livox)
 
@@ -157,7 +177,7 @@ def generate_launch_description():
         condition=IfCondition(use_gps)
     )
 
-    # 6. RealSense Camera Driver (with RGB stream and 3D Depth PointCloud for obstacle avoidance)
+    # 6. RealSense Camera Driver (RGB stream for live visualization only; depth/infra/pointcloud disabled)
     camera_node = Node(
         package='realsense2_camera',
         namespace='camera',
@@ -165,11 +185,13 @@ def generate_launch_description():
         executable='realsense2_camera_node',
         parameters=[{
             'enable_color': True,
-            'enable_depth': True,
-            'align_depth.enable': True,
-            'pointcloud__neon_.enable': True,
-            'pointcloud__neon_.allow_no_texture_points': True,
-            'pointcloud__neon_.ordered_pc': False,
+            'rgb_camera.color_profile': '640x480x15',
+            'enable_depth': False,
+            'enable_infra': False,
+            'enable_infra1': False,
+            'enable_infra2': False,
+            'pointcloud.enable': False,
+            'align_depth.enable': False,
         }],
         output='screen',
         condition=IfCondition(use_camera)
@@ -213,6 +235,7 @@ def generate_launch_description():
         declare_skid_factor,
         declare_use_witmotion,
         declare_use_livox,
+        declare_xfer_format,
         declare_use_gps,
         declare_use_camera,
         declare_use_fast_lio,

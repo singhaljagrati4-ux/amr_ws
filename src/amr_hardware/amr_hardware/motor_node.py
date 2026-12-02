@@ -16,7 +16,7 @@ class ArduinoSerialBridge(Node):
         self.declare_parameter('baudrate', 115200)
         self.declare_parameter('wheel_radius', 0.075)   # 75mm in meters
         self.declare_parameter('track_width', 0.33)     # Track width in meters
-        self.declare_parameter('steps_per_rev', 1000)   # 1000 steps per revolution
+        self.declare_parameter('steps_per_rev', 800)    # 800 steps per revolution
 
         port = self.get_parameter('port').value
         baudrate = self.get_parameter('baudrate').value

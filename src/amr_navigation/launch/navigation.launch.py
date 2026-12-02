@@ -9,6 +9,9 @@ def generate_launch_description():
     pkg_nav2_bringup = get_package_share_directory('nav2_bringup')
     pkg_amr_navigation = get_package_share_directory('amr_navigation')
 
+    # Resolve BT XML path portably at launch time (avoids hardcoded absolute paths in YAML)
+    bt_xml_path = os.path.join(pkg_amr_navigation, 'behavior_trees', 'navigate_to_pose_smooth.xml')
+
     use_sim_time = LaunchConfiguration('use_sim_time')
     autostart = LaunchConfiguration('autostart')
     params_file = LaunchConfiguration('params_file')
@@ -38,18 +41,11 @@ def generate_launch_description():
         description='Whether to use composable nodes'
     )
 
-    # 1. PointCloud to LaserScan converter (FAST-LIO -> /scan)
-    laserscan_converter = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            os.path.join(pkg_amr_navigation, 'launch', 'laserscan_converter.launch.py')
-        ),
-        launch_arguments={
-            'target_frame': 'base_footprint',
-            'input_cloud': '/cloud_registered'
-        }.items()
-    )
+    # NOTE: PointCloud→LaserScan converter is intentionally NOT launched here.
+    # It is started by robot_base.launch.py inside setup_livox() to avoid
+    # duplicate pointcloud_to_laserscan_node instances publishing to /scan.
 
-    # 2. Nav2 Core Navigation Stack
+    # Nav2 Core Navigation Stack
     nav2_navigation = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             os.path.join(pkg_nav2_bringup, 'launch', 'navigation_launch.py')
@@ -58,7 +54,8 @@ def generate_launch_description():
             'use_sim_time': use_sim_time,
             'autostart': autostart,
             'params_file': params_file,
-            'use_composition': use_composition
+            'use_composition': use_composition,
+            'default_nav_to_pose_bt_xml': bt_xml_path,  # Override hardcoded path in YAML
         }.items()
     )
 
@@ -67,6 +64,5 @@ def generate_launch_description():
         declare_autostart,
         declare_params_file,
         declare_use_composition,
-        laserscan_converter,
         nav2_navigation
     ])
